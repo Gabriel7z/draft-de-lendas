@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { coaches } from "../../../shared/data/coaches";
 import { formations } from "../../../shared/formations";
 import { legendById, legends } from "../../../shared/legends";
 import { wageAsk } from "../../../shared/league/career";
-import { BUDGET_OPTIONS, RESERVE_OPTIONS, SOLO_SIZES } from "../../../shared/league/config";
+import { groupRows } from "../../../shared/league/cups";
+import { BUDGET_OPTIONS, RESERVE_OPTIONS, SOLO_SIZES, WINDOW_OPTIONS } from "../../../shared/league/config";
 import { coachName, playerName, rosterIds } from "../../../shared/league/clubs";
 import { decodeBackup } from "../../../shared/league/storage";
 import type { Club, ClubInput, FacilityPart, LeagueOp, LeagueSettings, TrainingFocus } from "../../../shared/league/types";
@@ -34,7 +35,7 @@ const PARTS: { id: FacilityPart; label: string }[] = [
 ];
 
 type Intent = "friends" | "solo" | "link";
-type Pane = "clube" | "mercado" | "tabela" | "gestao" | "historico";
+type Pane = "clube" | "mercado" | "tabela" | "copas" | "gestao" | "historico";
 
 export function LeagueApp({ intent, onExit }: { intent: Intent; onExit: () => void }) {
   const league = useLeague(true);
@@ -54,6 +55,18 @@ export function LeagueApp({ intent, onExit }: { intent: Intent; onExit: () => vo
       setBusy(false);
     }
   }
+
+  const actRef = useRef(league.act);
+  actRef.current = league.act;
+  const auctionOpen = (dump?.auctions ?? []).some((auction) => auction.status === "open");
+  useEffect(() => {
+    if (!dump || dump.phase !== "window") return;
+    const id = window.setInterval(() => {
+      const due = dump.windowKind !== "shut" && dump.windowClosesAt !== undefined && Date.now() >= dump.windowClosesAt;
+      if (auctionOpen || due) void actRef.current({ op: "tick" }).catch(() => undefined);
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [dump, auctionOpen]);
 
   return (
     <div className="app">
@@ -323,6 +336,17 @@ function Lobby({
               Ida e volta
             </button>
           </div>
+          <div className="chips">
+            {WINDOW_OPTIONS.map((minutes) => (
+              <button
+                key={minutes}
+                className={(dump.settings.windowMinutes ?? 5) === minutes ? "chip on" : "chip"}
+                onClick={() => void go({ op: "settings", settings: { windowMinutes: minutes } })}
+              >
+                Janela {minutes} min
+              </button>
+            ))}
+          </div>
         </section>
       ) : null}
       <section className="card">
@@ -441,6 +465,7 @@ function Hub({
 }) {
   const rating = rateClub(mine);
   const open = dump.phase === "window";
+  const marketLive = open && dump.windowKind !== "shut";
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pane]);
@@ -451,7 +476,7 @@ function Hub({
         <div>
           <p className="eyebrow">{dump.mode === "solo" ? (dump.division === 2 ? "Série B" : "Série A") : dump.name} · temporada {dump.season}</p>
           <h1>{mine.name}</h1>
-          <p className="status">{open ? "Janela aberta" : "Temporada encerrada"}</p>
+          <p className="status">{dump.phase === "season" ? "Temporada encerrada" : marketLive ? "Janela aberta" : "Janela fechada"}</p>
         </div>
       </header>
       <div className="meters">
@@ -469,12 +494,14 @@ function Hub({
         </div>
       </div>
       {dump.sacked ? <p className="hint">A diretoria encerrou o ciclo. Em Gestão há convite de outro clube.</p> : null}
-      <div className="seg five" role="tablist">
+      <WindowBanner dump={dump} commissioner={commissioner} busy={busy} go={go} />
+      <div className="seg tabs" role="tablist">
         {(
           [
             ["clube", "Clube"],
             ["mercado", "Mercado"],
             ["tabela", "Tabela"],
+            ["copas", "Copas"],
             ["gestao", "Gestão"],
             ["historico", "Histórico"],
           ] as const
@@ -484,9 +511,10 @@ function Hub({
           </button>
         ))}
       </div>
-      {pane === "clube" ? <ClubPane dump={dump} mine={mine} busy={busy} open={open} go={go} /> : null}
-      {pane === "mercado" ? <MarketPane dump={dump} mine={mine} busy={busy} open={open} go={go} /> : null}
+      {pane === "clube" ? <ClubPane dump={dump} mine={mine} busy={busy} open={marketLive} go={go} /> : null}
+      {pane === "mercado" ? <MarketPane dump={dump} mine={mine} busy={busy} open={marketLive} go={go} /> : null}
       {pane === "tabela" ? <TablePane dump={dump} commissioner={commissioner} busy={busy} open={open} go={go} /> : null}
+      {pane === "copas" ? <CopasPane dump={dump} /> : null}
       {pane === "gestao" ? <GestaoPane dump={dump} mine={mine} busy={busy} go={go} /> : null}
       {pane === "historico" ? <HistoryPane dump={dump} commissioner={commissioner} busy={busy} go={go} backup={backup} claim={claim} /> : null}
       <button className="btn ghost" onClick={onExit}>
@@ -579,7 +607,7 @@ function MarketPane({
   const [sellOn, setSellOn] = useState(0);
   const [loan, setLoan] = useState(false);
   const [give, setGive] = useState<string[]>([]);
-  const owned = useMemo(() => new Set(dump.clubs.flatMap((club) => rosterIds(club))), [dump]);
+  const owned = useMemo(() => ownedPlayers(dump), [dump]);
   const free = useMemo(() => {
     const pool = legends.filter((legend) => !owned.has(legend.id));
     const found = query.trim()
@@ -598,6 +626,7 @@ function MarketPane({
 
   return (
     <section className="card">
+      <AuctionBoard dump={dump} mine={mine} busy={busy} open={open} free={free} go={go} />
       <h2>Livres</h2>
       <input className="search" value={query} placeholder="Buscar agente livre" onChange={(event) => setQuery(event.target.value)} />
       <div className="list">
@@ -853,6 +882,21 @@ function HistoryPane({
   const [clubId, setClubId] = useState(dump.clubs.find((club) => club.controller === "human" && club.playerId !== dump.commissionerId)?.id ?? "");
   return (
     <section className="card">
+      <h2>Títulos</h2>
+      {(dump.honours ?? []).length === 0 ? <p className="fine">Nenhuma taça ainda.</p> : null}
+      <ul className="fine-list">
+        {(dump.honours ?? []).map((honour) => (
+          <li key={`${honour.season}-${honour.title}`}>
+            Temporada {honour.season}: {honour.winner} ficou com a {honour.title}.
+          </li>
+        ))}
+      </ul>
+      {(dump.seasons ?? []).map((season) => (
+        <p key={season.season} className="fine">
+          Temporada {season.season}: {season.champion} campeão, você em {season.place}º.
+          {season.titles?.length ? ` ${season.titles.join(". ")}.` : ""}
+        </p>
+      ))}
       <h2>Transferências</h2>
       <ul className="fine-list">
         {dump.history.slice(0, 20).map((deal) => (
@@ -1101,6 +1145,231 @@ function Swatches({ value, onPick, label }: { value: string; onPick: (hex: strin
         ))}
       </div>
     </div>
+  );
+}
+
+function clockOf(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+function WindowBanner({
+  dump,
+  commissioner,
+  busy,
+  go,
+}: {
+  dump: NonNullable<ReturnType<typeof useLeague>["dump"]>;
+  commissioner: boolean;
+  busy: boolean;
+  go: (op: LeagueOp) => Promise<void>;
+}) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const left = (dump.windowClosesAt ?? now) - now;
+  const waiting = dump.phase === "window" && dump.windowKind !== "shut" && left <= 0;
+  let text = "Temporada encerrada. O mercado volta na pré-temporada.";
+  if (dump.phase === "window" && dump.windowKind !== "shut" && left > 0) {
+    const kind = dump.windowKind === "mid" ? "Janela do meio da temporada." : "Pré-temporada.";
+    text = `${kind} Janela fecha em ${clockOf(left)}.`;
+  } else if (waiting) {
+    text = "Janela fecha em 0:00. Aguardando o comissário.";
+  } else if (dump.phase === "window") {
+    text = dump.midDone ? "Janela fechada. O mercado volta na pré-temporada." : "Janela fechada. O mercado volta no meio da temporada.";
+  }
+  return (
+    <section className="card countdown">
+      <p className="countdown-line">{text}</p>
+      {commissioner && dump.phase === "window" && dump.windowKind !== "shut" ? (
+        <button className="btn ghost" disabled={busy} onClick={() => void go({ op: "closeWindow" })}>
+          Encerrar janela
+        </button>
+      ) : null}
+    </section>
+  );
+}
+
+function AuctionBoard({
+  dump,
+  mine,
+  busy,
+  open,
+  free,
+  go,
+}: {
+  dump: NonNullable<ReturnType<typeof useLeague>["dump"]>;
+  mine: Club;
+  busy: boolean;
+  open: boolean;
+  free: { id: string; name: string }[];
+  go: (op: LeagueOp) => Promise<void>;
+}) {
+  const [now, setNow] = useState(Date.now());
+  const [listed, setListed] = useState(mine.reserves[0] ?? mine.slots.find(Boolean) ?? "");
+  const [amount, setAmount] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const beaten = (mine.mail ?? []).find((item) => item.text.includes("superado"));
+  const openAuctions = (dump.auctions ?? []).filter((auction) => auction.status === "open");
+  return (
+    <div className="auction-board">
+      <h2>Leilão</h2>
+      {beaten ? <p className="hint">{beaten.text}</p> : null}
+      {open ? (
+        <>
+          <label className="field">
+            <span>Nome no leilão</span>
+            <select value={listed} onChange={(event) => setListed(event.target.value)}>
+              <optgroup label="Elenco">
+                {rosterIds(mine).map((id) => (
+                  <option key={id} value={id}>
+                    {playerName(id)} · {legendById.get(id) ? playerValue(legendById.get(id)!) : ""}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Agentes livres">
+                {free.slice(0, 6).map((legend) => (
+                  <option key={legend.id} value={legend.id}>
+                    {legend.name}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+          <button className="btn gold" disabled={busy || !listed} onClick={() => void go({ op: "auction", playerId: listed })}>
+            Leiloar
+          </button>
+        </>
+      ) : (
+        <p className="fine">A janela está fechada. Proposta e leilão voltam na próxima janela.</p>
+      )}
+      {openAuctions.map((auction) => {
+        const top = auction.bids[auction.bids.length - 1];
+        const floor = Math.max(auction.min, (top?.amount ?? auction.min - 1) + 1);
+        return (
+          <div key={auction.id} className="card auction">
+            <strong>{playerName(auction.playerId)}</strong>
+            <p className="fine">
+              Lance mínimo {auction.min}. {top ? `Maior lance ${top.amount}, de ${clubById(dump, top.clubId)?.name ?? "um clube"}.` : "Ainda sem lance."}
+            </p>
+            <p className="countdown-line">Encerra em {clockOf(auction.endsAt - now)}.</p>
+            <ol className="bids">
+              {[...auction.bids].reverse().map((bid, index) => (
+                <li key={`${bid.clubId}-${bid.at}-${index}`}>
+                  {clubById(dump, bid.clubId)?.name ?? "Clube"} · {bid.amount}
+                </li>
+              ))}
+            </ol>
+            {open ? (
+              <div className="split">
+                <input type="number" min={floor} value={amount || floor} onChange={(event) => setAmount(Number(event.target.value))} />
+                <button className="btn gold" disabled={busy} onClick={() => void go({ op: "bid", auctionId: auction.id, amount: amount || floor })}>
+                  Dar lance
+                </button>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+      {(dump.auctions ?? [])
+        .filter((auction) => auction.status !== "open" && auction.note)
+        .slice(0, 3)
+        .map((auction) => (
+          <p key={auction.id} className="fine">
+            {auction.note}
+          </p>
+        ))}
+    </div>
+  );
+}
+
+const ROUND_LABEL: Record<string, string> = { oitavas: "Oitavas", quartas: "Quartas", semi: "Semifinal", final: "Final" };
+
+function CopasPane({ dump }: { dump: NonNullable<ReturnType<typeof useLeague>["dump"]> }) {
+  const [drawn, setDrawn] = useState(false);
+  const name = (id: string) => clubById(dump, id)?.name ?? "Clube";
+  return (
+    <section className="card">
+      <h2>Copa do Brasil</h2>
+      <p className="fine">Mata-mata de ida e volta, com pênaltis. Na liga solo entram clubes da Série A, da Série B e convidados. Entre amigos, a chave junta os clubes da liga e convidados da banca.</p>
+      {dump.copa ? (
+        <>
+          <button className="btn gold" onClick={() => setDrawn(true)}>
+            Sortear a chave
+          </button>
+          {drawn ? (
+            <ol className="draw">
+              {dump.copa.draw.map((id, index) => (
+                <li key={id} style={{ animationDelay: `${index * 90}ms` }}>
+                  {name(id)}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="fine">A chave já está definida. O sorteio mostra a ordem na tela.</p>
+          )}
+          <h3>Chave</h3>
+          {dump.copa.ties.map((tie) => (
+            <p key={tie.id} className="tie">
+              {ROUND_LABEL[tie.round] ?? tie.round}: {name(tie.homeId)} {tie.h1 ?? "–"} a {tie.a1 ?? "–"}, volta {tie.h2 ?? "–"} a {tie.a2 ?? "–"} {name(tie.awayId)}
+              {tie.pens ? ` · pênaltis ${tie.pens}` : ""}
+              {tie.winnerId ? ` · passa ${name(tie.winnerId)}` : ""}
+            </p>
+          ))}
+        </>
+      ) : (
+        <p className="fine">A Copa abre junto com a temporada.</p>
+      )}
+      <h2>Libertadores</h2>
+      {dump.lib ? (
+        <>
+          <p className="fine">Fase de grupos e mata-mata. Os nomes dos clubes são inventados. As cores de camisa são as de verdade.</p>
+          {dump.lib.groups.map((group) => (
+            <div key={group.name}>
+              <h3>Grupo {group.name}</h3>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Clube</th>
+                    <th>Pts</th>
+                    <th>SG</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupRows(dump, group.clubIds).map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.name}</td>
+                      <td>{row.pts}</td>
+                      <td>{row.gd}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+          {dump.lib.ties.map((tie) => (
+            <p key={tie.id} className="tie">
+              {ROUND_LABEL[tie.round] ?? tie.round}: {name(tie.homeId)} {tie.h1 ?? "–"} a {tie.a1 ?? "–"}, volta {tie.h2 ?? "–"} a {tie.a2 ?? "–"} {name(tie.awayId)}
+              {tie.pens ? ` · pênaltis ${tie.pens}` : ""}
+              {tie.winnerId ? ` · passa ${name(tie.winnerId)}` : ""}
+            </p>
+          ))}
+        </>
+      ) : (
+        <p className="fine">
+          {dump.division === 1
+            ? "O G4 desta Série A entra na Libertadores da temporada seguinte."
+            : "A Libertadores espera uma temporada da Série A."}
+        </p>
+      )}
+    </section>
   );
 }
 

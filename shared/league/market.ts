@@ -56,8 +56,12 @@ function assertRoster(club: Club, next: number, cap: number) {
   if (rosterCount(club) >= 11 && next < 11) throw new LeagueError(`${club.name} precisa ficar com os onze.`);
 }
 
+function windowShut(dump: LeagueDump) {
+  if (dump.phase !== "window" || dump.windowKind === "shut") throw new LeagueError("A janela está fechada.");
+}
+
 export function sellClubPlayer(dump: LeagueDump, club: Club, playerId: string) {
-  if (dump.phase !== "window") throw new LeagueError("A janela está fechada.");
+  windowShut(dump);
   const legend = legendById.get(playerId);
   if (!legend) throw new LeagueError("Esse nome não está no banco.");
   if (!owns(club, playerId)) throw new LeagueError(`${legend.name} não joga no ${club.name}.`);
@@ -70,10 +74,10 @@ export function sellClubPlayer(dump: LeagueDump, club: Club, playerId: string) {
 }
 
 export function buyFreeAgent(dump: LeagueDump, club: Club, playerId: string) {
-  if (dump.phase !== "window") throw new LeagueError("A janela está fechada.");
+  windowShut(dump);
   const legend = legendById.get(playerId);
   if (!legend) throw new LeagueError("Esse nome não está no banco.");
-  if (dump.clubs.some((item) => owns(item, playerId))) throw new LeagueError(`${legend.name} já tem clube.`);
+  if ([...dump.clubs, ...(dump.guests ?? [])].some((item) => owns(item, playerId))) throw new LeagueError(`${legend.name} já tem clube.`);
   const price = playerValue(legend);
   if (club.budget < price) throw new LeagueError(`O caixa não cobre os ${price} de ${legend.name}.`);
   assertRoster(club, rosterCount(club) + 1, squadCap(dump.settings));

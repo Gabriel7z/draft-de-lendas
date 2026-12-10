@@ -13,12 +13,15 @@ import {
   FRIENDS_MIN,
   RESERVE_OPTIONS,
   SOLO_SIZES,
+  WINDOW_OPTIONS,
   dropCount,
   positionPrize,
   squadCap,
 } from "./config";
-import { advanceCup, ageSquads, cupTiesDue, hydrate, playerVeto, promoteYouth, renew, returnLoans, reviewBoard, scout, sealDeal, settleMatchday, takeJob, upgrade } from "./career";
-import { lineCpu, resolveCpuProposal, runCpuWindow } from "./cpu";
+import { ageSquads, hydrate, playerVeto, promoteYouth, renew, returnLoans, reviewBoard, scout, sealDeal, settleMatchday, takeJob, upgrade } from "./career";
+import { ensureCompetitions, stepCompetitions } from "./cups";
+import { closeTransferWindow, listAuction, openTransferWindow, placeBid, syncClock } from "./window";
+import { lineCpu, resolveCpuProposal } from "./cpu";
 import { LeagueError, buyFreeAgent, clubOrThrow, executeProposal, givePlayer, nextId, remember, sellClubPlayer } from "./market";
 import { narrateRound } from "./round";
 import { playRoundFixtures } from "./round";
@@ -45,7 +48,10 @@ function settingsOf(base: LeagueSettings, partial?: Partial<LeagueSettings>): Le
   const turns = partial?.turns === 1 || partial?.turns === 2 ? partial.turns : base.turns;
   const clubs = SOLO_SIZES.includes(partial?.clubs as (typeof SOLO_SIZES)[number]) ? (partial!.clubs as number) : base.clubs;
   const porte: Porte = partial?.porte === "grande" || partial?.porte === "modesto" || partial?.porte === "medio" ? partial.porte : base.porte;
-  return { budget, reserves, turns, clubs, porte };
+  const minutes = WINDOW_OPTIONS.includes(partial?.windowMinutes as (typeof WINDOW_OPTIONS)[number])
+    ? (partial!.windowMinutes as number)
+    : (base.windowMinutes ?? 5);
+  return { budget, reserves, turns, clubs, porte, windowMinutes: minutes };
 }
 
 function blank(code: string, name: string, mode: LeagueDump["mode"], commissionerId: string, settings: LeagueSettings, now: number): LeagueDump {
@@ -119,6 +125,8 @@ export class LeagueStore {
     dump.order = dump.clubs.map((item) => item.id);
     dump.fixtures = buildCalendar(dump.order, tuned.turns);
     dump.phase = "window";
+    openTransferWindow(dump, this.now(), "pre");
+    ensureCompetitions(dump);
     dump.notes.push({
       round: 0,
       text: "Temporada aberta. O elenco já está montado, uns mais fortes que outros, e alguns craques começaram sem clube. A janela está aberta antes da primeira rodada.",
@@ -152,6 +160,7 @@ export class LeagueStore {
 
   apply(code: string, playerId: string, op: LeagueOp) {
     const dump = this.must(code);
+    if (dump.phase === "window" || dump.phase === "season") syncClock(dump, this.now());
     switch (op.op) {
       case "join":
         return this.join(dump, playerId, op.manager, op.club);
@@ -197,6 +206,15 @@ export class LeagueStore {
         return this.play(dump, playerId, op.count ?? 1);
       case "newSeason":
         return this.newSeason(dump, playerId);
+      case "tick":
+        return syncClock(dump, this.now());
+      case "closeWindow":
+        this.commissioner(dump, playerId);
+        return closeTransferWindow(dump);
+      case "auction":
+        return listAuction(dump, this.mine(dump, playerId), op.playerId, this.now());
+      case "bid":
+        return placeBid(dump, this.mine(dump, playerId), op.auctionId, op.amount, this.now());
       case "transfer":
         return this.transfer(dump, playerId, op.playerId);
       case "kick":
@@ -290,6 +308,9 @@ export class LeagueStore {
     dump.fixtures = buildCalendar(dump.order, dump.settings.turns);
     dump.playedRounds = 0;
     dump.phase = "window";
+    dump.midDone = false;
+    openTransferWindow(dump, this.now(), "pre");
+    ensureCompetitions(dump);
   }
 
   private formation(dump: LeagueDump, club: Club, formationId: string) {
@@ -321,7 +342,7 @@ export class LeagueStore {
 
   private propose(dump: LeagueDump, from: Club, op: Extract<LeagueOp, { op: "propose" }>) {
     const { toId, cash, playersOut, playersIn } = op;
-    if (dump.phase !== "window") throw new LeagueError("A janela está fechada.");
+    if (dump.phase !== "window" || dump.windowKind === "shut") throw new LeagueError("A janela está fechada.");
     const to = clubOrThrow(dump, toId);
     if (to.id === from.id) throw new LeagueError("Proposta é para outro clube.");
     const money = Math.max(0, Math.round(cash));
@@ -380,12 +401,11 @@ export class LeagueStore {
 
   private play(dump: LeagueDump, playerId: string, count: number) {
     this.commissioner(dump, playerId);
+    if (dump.windowKind !== "shut") closeTransferWindow(dump);
     const laps = Math.max(1, Math.min(8, Math.round(count)));
     for (let lap = 0; lap < laps; lap++) {
       if (dump.phase === "season") throw new LeagueError(lap === 0 ? "A temporada acabou. Abre a próxima." : "A temporada acabou no meio do avanço.");
       if (dump.phase !== "window") throw new LeagueError("Ainda não dá para jogar a rodada.");
-      for (const proposal of dump.proposals) if (proposal.status === "pending") proposal.status = "rejected";
-      if (dump.mode === "solo") runCpuWindow(dump);
       for (const club of dump.clubs) if (club.controller === "cpu") lineCpu(club);
       const round = nextRoundNumber(dump);
       if (round === null) {
@@ -395,21 +415,21 @@ export class LeagueStore {
       const played = playRoundFixtures(dump, round);
       settleMatchday(dump, played);
       dump.playedRounds = round;
-      const due = cupTiesDue(dump);
-      let cupText = "";
-      if (due.length) {
-        const league = dump.fixtures;
-        dump.fixtures = due;
-        playRoundFixtures(dump, due[0].round);
-        settleMatchday(dump, due);
-        dump.fixtures = league;
-        cupText = advanceCup(dump);
-      }
+      const finished = round >= totalRounds(dump.fixtures);
+      const cupText = stepCompetitions(dump, finished);
       const text = `${narrateRound(dump, round, played)}${cupText ? `\n\n${cupText}` : ""}`;
       dump.notes.unshift({ round, text });
       dump.notes = dump.notes.slice(0, 12);
-      dump.phase = round >= totalRounds(dump.fixtures) ? "season" : "window";
-      if (dump.phase === "season") break;
+      if (finished) {
+        dump.phase = "season";
+        break;
+      }
+      const half = Math.ceil(totalRounds(dump.fixtures) / 2);
+      if (!dump.midDone && round >= half) {
+        openTransferWindow(dump, this.now(), "mid");
+        break;
+      }
+      dump.phase = "window";
     }
   }
 
@@ -417,6 +437,7 @@ export class LeagueStore {
     this.commissioner(dump, playerId);
     if (dump.phase !== "season") throw new LeagueError("A temporada ainda não acabou.");
     const table = tableOf(dump);
+    const g4 = dump.division === 1 ? table.slice(0, 4).map((row) => row.clubId) : [];
     table.forEach((row, index) => {
       const club = dump.clubs.find((item) => item.id === row.clubId);
       if (club) club.budget += positionPrize(index + 1);
@@ -426,6 +447,7 @@ export class LeagueStore {
     ageSquads(dump);
     const champion = dump.clubs.find((club) => club.id === table[0]?.clubId)?.name ?? "O campeão";
     if (dump.mode === "solo") this.promote(dump, table.map((row) => row.clubId));
+    dump.libQualified = g4.filter((id) => dump.clubs.some((club) => club.id === id));
     dump.notes.unshift({
       round: 0,
       text: `Fim da temporada ${dump.season}. ${champion} fica com a taça.${dump.division === 2 ? " A Série B está em disputa." : ""} A premiação já entrou no caixa.`,
@@ -436,9 +458,16 @@ export class LeagueStore {
     dump.fixtures = buildCalendar(dump.order, dump.settings.turns);
     dump.cup = [];
     dump.cupRound = 0;
+    dump.copa = undefined;
+    dump.lib = undefined;
+    dump.guests = [];
+    dump.auctions = [];
+    dump.midDone = false;
     dump.playedRounds = 0;
     dump.proposals = [];
     dump.phase = "window";
+    openTransferWindow(dump, this.now(), "pre");
+    ensureCompetitions(dump);
     dump.notes = dump.notes.slice(0, 12);
   }
 

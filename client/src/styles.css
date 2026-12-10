@@ -451,6 +451,54 @@ td:nth-child(2), th:nth-child(2) { text-align: left; }
 tbody tr:nth-child(-n + 4) td:first-child { color: var(--gold); font-weight: 800; }
 .kit-preview { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 
+.seg.tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: 8px 0 12px;
+  background: rgba(7, 20, 14, 0.92);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(12px);
+}
+.seg.tabs button { flex: 1 1 0; min-width: 0; font-size: 0.66rem; padding: 0 2px; white-space: nowrap; }
+.countdown-line {
+  margin: 0 0 8px;
+  font-family: "Anton", Impact, sans-serif;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+  font-size: 1.2rem;
+}
+.auction { margin-top: 10px; }
+.auction ol.bids { margin: 8px 0; padding-left: 18px; }
+.auction select,
+.auction input[type="number"] {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #0c1c14;
+  color: inherit;
+  padding: 0 10px;
+}
+.draw { list-style: none; padding: 0; margin: 12px 0; }
+.draw li {
+  animation: rise 0.45s ease both;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.tie { margin: 8px 0; line-height: 1.4; }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
+  .draw li { animation: none; }
 }

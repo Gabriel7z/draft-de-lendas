@@ -87,7 +87,16 @@ export function hydrate(dump: LeagueDump): LeagueDump {
       if (!rosterIds(club).includes(id)) delete club.contracts[id];
     }
   }
-  if (!dump.cup.length && dump.fixtures.length && dump.phase !== "lobby" && dump.phase !== "draft") buildCup(dump);
+  dump.auctions = dump.auctions ?? [];
+  dump.guests = dump.guests ?? [];
+  dump.honours = dump.honours ?? [];
+  dump.libQualified = dump.libQualified ?? [];
+  if (!dump.windowKind) dump.windowKind = dump.phase === "window" && dump.playedRounds === 0 ? "pre" : "shut";
+  if (dump.windowKind !== "shut" && dump.windowClosesAt === undefined) {
+    const minutes = dump.settings.windowMinutes === 1 || dump.settings.windowMinutes === 3 || dump.settings.windowMinutes === 10 ? dump.settings.windowMinutes : 5;
+    dump.windowClosesAt = Date.now() + minutes * 60_000;
+  }
+  if (!dump.settings.windowMinutes) dump.settings.windowMinutes = 5;
   return dump;
 }
 
@@ -287,11 +296,11 @@ export function adjustedRating(club: Club): TeamRating {
   return { ...rating, team: Math.max(1, Math.min(100, rating.team + bump)) };
 }
 
-export function settleMatchday(dump: LeagueDump, played: Fixture[]) {
+export function settleMatchday(dump: LeagueDump, played: Fixture[], economy = true) {
   const involved = new Set(played.flatMap((fixture) => [fixture.homeId, fixture.awayId]));
   for (const fixture of played) {
-    const home = dump.clubs.find((club) => club.id === fixture.homeId);
-    const away = dump.clubs.find((club) => club.id === fixture.awayId);
+    const home = dump.clubs.find((club) => club.id === fixture.homeId) ?? dump.guests?.find((club) => club.id === fixture.homeId);
+    const away = dump.clubs.find((club) => club.id === fixture.awayId) ?? dump.guests?.find((club) => club.id === fixture.awayId);
     if (!home || !away) continue;
     const rnd = mulberry32(hashSeed(`${dump.code}|lance|${dump.season}|${fixture.round}|${home.id}|${away.id}`));
     const events: string[] = [`${home.name} ${fixture.homeGoals ?? 0} a ${fixture.awayGoals ?? 0} ${away.name}.`];
@@ -314,17 +323,19 @@ export function settleMatchday(dump: LeagueDump, played: Fixture[]) {
       } else events.push(`Cartão para ${playerName(booked)}.`);
     }
     for (const club of sides) {
-      const gate = club.id === home.id ? (club.facilities?.stadium ?? 1) * 6 + 4 : 0;
-      const sponsor = Math.round((club.board?.job ?? 40) / 12) + (club.facilities?.stadium ?? 1);
-      const wages = rosterIds(club).reduce((sum, id) => sum + (club.contracts?.[id]?.wage ?? 1), 0);
-      club.cash = (club.cash ?? 0) + gate + sponsor - wages;
-      if ((club.cash ?? 0) < 0) {
-        club.cash = 0;
-        for (const id of rosterIds(club)) {
-          const contract = club.contracts?.[id];
-          if (contract) contract.morale = Math.max(35, contract.morale - 4);
+      if (economy && !club.guest) {
+        const gate = club.id === home.id ? (club.facilities?.stadium ?? 1) * 6 + 4 : 0;
+        const sponsor = Math.round((club.board?.job ?? 40) / 12) + (club.facilities?.stadium ?? 1);
+        const wages = rosterIds(club).reduce((sum, id) => sum + (club.contracts?.[id]?.wage ?? 1), 0);
+        club.cash = (club.cash ?? 0) + gate + sponsor - wages;
+        if ((club.cash ?? 0) < 0) {
+          club.cash = 0;
+          for (const id of rosterIds(club)) {
+            const contract = club.contracts?.[id];
+            if (contract) contract.morale = Math.max(35, contract.morale - 4);
+          }
+          post(club, dump, "A folha não fechou. O moral do elenco caiu.");
         }
-        post(club, dump, "A folha não fechou. O moral do elenco caiu.");
       }
       for (const id of rosterIds(club)) {
         const contract = club.contracts?.[id];
@@ -461,7 +472,8 @@ export function reviewBoard(dump: LeagueDump) {
       post(club, dump, `A diretoria cobrou o ${place}º lugar. A meta era o ${club.board.target}º. Confiança em ${club.board.confidence}.`);
     }
     if (club.controller === "human") {
-      dump.seasons = [...(dump.seasons ?? []), { season: dump.season, champion, place }].slice(-12);
+      const titles = (dump.honours ?? []).filter((honour) => honour.season === dump.season).map((honour) => `${honour.title}: ${honour.winner}`);
+      dump.seasons = [...(dump.seasons ?? []), { season: dump.season, champion, place, titles }].slice(-12);
     }
   });
   const human = dump.clubs.find((club) => club.controller === "human");

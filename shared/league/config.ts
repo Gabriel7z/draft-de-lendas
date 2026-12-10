@@ -17,12 +17,15 @@ export const PRIZE_LOSS = 4;
 export const FRIENDS_MIN = 2;
 export const FRIENDS_MAX = 8;
 
+export const WINDOW_OPTIONS = [1, 3, 5, 10] as const;
+
 export const DEFAULT_FRIENDS: LeagueSettings = {
   budget: 720,
   reserves: 4,
   turns: 1,
   clubs: 4,
   porte: "medio",
+  windowMinutes: 5,
 };
 
 export const DEFAULT_SOLO: LeagueSettings = {
@@ -31,6 +34,7 @@ export const DEFAULT_SOLO: LeagueSettings = {
   turns: 2,
   clubs: 20,
   porte: "medio",
+  windowMinutes: 5,
 };
 
 export function squadCap(settings: LeagueSettings): number {

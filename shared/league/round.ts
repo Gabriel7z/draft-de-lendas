@@ -44,42 +44,57 @@ export function prizeFor(homeGoals: number, awayGoals: number, side: "home" | "a
   return PRIZE_LOSS;
 }
 
+function clubMap(dump: LeagueDump): Map<string, Club> {
+  return new Map([...dump.clubs, ...(dump.guests ?? [])].map((item) => [item.id, item]));
+}
+
+function playFixture(dump: LeagueDump, fixture: Fixture, home: Club, away: Club) {
+  const homeRating = adjustedRating(home);
+  const awayRating = adjustedRating(away);
+  const homeCoach = home.coachId ? (coachById.get(home.coachId)?.peak ?? ratingConfig.coachBaseline) : ratingConfig.coachBaseline;
+  const awayCoach = away.coachId ? (coachById.get(away.coachId)?.peak ?? ratingConfig.coachBaseline) : ratingConfig.coachBaseline;
+  const seed = [
+    dump.code,
+    dump.season,
+    fixture.round,
+    home.id,
+    away.id,
+    home.formationId,
+    away.formationId,
+    home.slots.join(","),
+    away.slots.join(","),
+    home.coachId ?? "",
+    away.coachId ?? "",
+  ].join("|");
+  const rnd = mulberry32(hashSeed(seed));
+  const match = playMatch(homeRating, awayRating, homeCoach, awayCoach, rnd);
+  fixture.homeGoals = match.homeGoals;
+  fixture.awayGoals = match.awayGoals;
+  fixture.scorers = [...goalsOf(home, match.homeGoals, rnd), ...goalsOf(away, match.awayGoals, rnd)];
+  home.budget += prizeFor(match.homeGoals, match.awayGoals, "home");
+  away.budget += prizeFor(match.homeGoals, match.awayGoals, "away");
+}
+
 /** Joga os jogos ainda em aberto de uma rodada. A semente inclui elenco, formação e técnico. */
 export function playRoundFixtures(dump: LeagueDump, round: number): Fixture[] {
-  const club = new Map(dump.clubs.map((item) => [item.id, item]));
+  const club = clubMap(dump);
   const played: Fixture[] = [];
   for (const fixture of dump.fixtures) {
     if (fixture.round !== round || fixture.homeGoals !== null) continue;
     const home = club.get(fixture.homeId);
     const away = club.get(fixture.awayId);
     if (!home || !away) continue;
-    const homeRating = adjustedRating(home);
-    const awayRating = adjustedRating(away);
-    const homeCoach = home.coachId ? (coachById.get(home.coachId)?.peak ?? ratingConfig.coachBaseline) : ratingConfig.coachBaseline;
-    const awayCoach = away.coachId ? (coachById.get(away.coachId)?.peak ?? ratingConfig.coachBaseline) : ratingConfig.coachBaseline;
-    const seed = [
-      dump.code,
-      dump.season,
-      round,
-      home.id,
-      away.id,
-      home.formationId,
-      away.formationId,
-      home.slots.join(","),
-      away.slots.join(","),
-      home.coachId ?? "",
-      away.coachId ?? "",
-    ].join("|");
-    const rnd = mulberry32(hashSeed(seed));
-    const match = playMatch(homeRating, awayRating, homeCoach, awayCoach, rnd);
-    fixture.homeGoals = match.homeGoals;
-    fixture.awayGoals = match.awayGoals;
-    fixture.scorers = [...goalsOf(home, match.homeGoals, rnd), ...goalsOf(away, match.awayGoals, rnd)];
-    home.budget += prizeFor(match.homeGoals, match.awayGoals, "home");
-    away.budget += prizeFor(match.homeGoals, match.awayGoals, "away");
+    playFixture(dump, fixture, home, away);
     played.push(fixture);
   }
   return played;
+}
+
+/** Jogo avulso de copa. A semente segue a mesma regra da liga. */
+export function playStandalone(dump: LeagueDump, home: Club, away: Club, round: number): Fixture {
+  const fixture: Fixture = { round, homeId: home.id, awayId: away.id, homeGoals: null, awayGoals: null, scorers: [] };
+  playFixture(dump, fixture, home, away);
+  return fixture;
 }
 
 export function narrateRound(dump: LeagueDump, round: number, played: Fixture[]): string {

@@ -98,7 +98,7 @@ export function roundFixtures(dump: LeagueDump, round: number): Fixture[] {
 }
 
 export function clubById(dump: LeagueDump, id: string): Club | undefined {
-  return dump.clubs.find((club) => club.id === id);
+  return dump.clubs.find((club) => club.id === id) ?? dump.guests?.find((club) => club.id === id);
 }
 
 export function clubOfPlayer(dump: LeagueDump, playerId: string): Club | undefined {
@@ -107,13 +107,13 @@ export function clubOfPlayer(dump: LeagueDump, playerId: string): Club | undefin
 
 export function ownedPlayers(dump: LeagueDump): Set<string> {
   const ids = new Set<string>();
-  for (const club of dump.clubs) for (const id of rosterIds(club)) ids.add(id);
+  for (const club of [...dump.clubs, ...(dump.guests ?? [])]) for (const id of rosterIds(club)) ids.add(id);
   return ids;
 }
 
 export function ownedCoaches(dump: LeagueDump): Set<string> {
   const ids = new Set<string>();
-  for (const club of dump.clubs) if (club.coachId) ids.add(club.coachId);
+  for (const club of [...dump.clubs, ...(dump.guests ?? [])]) if (club.coachId) ids.add(club.coachId);
   return ids;
 }
 

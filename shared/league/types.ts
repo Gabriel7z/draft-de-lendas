@@ -14,6 +14,8 @@ export interface LeagueSettings {
   /** Clubes na liga solo, incluindo o humano. */
   clubs: number;
   porte: Porte;
+  /** Minutos da janela de pré-temporada e da janela do meio. O comissário escolhe. */
+  windowMinutes?: number;
 }
 
 export interface ClubInput {
@@ -48,6 +50,8 @@ export interface Club {
   youth?: Youth[];
   tactic?: Mentality;
   focus?: TrainingFocus;
+  /** Convidado de copa. Não entra na tabela da liga. */
+  guest?: boolean;
 }
 
 export type Mentality = "defesa" | "equilibrado" | "ataque";
@@ -98,6 +102,68 @@ export interface SeasonRecord {
   season: number;
   champion: string;
   place: number;
+  titles?: string[];
+}
+
+export type WindowKind = "pre" | "mid" | "shut";
+
+export interface AuctionBid {
+  clubId: string;
+  amount: number;
+  at: number;
+}
+
+export interface Auction {
+  id: string;
+  playerId: string;
+  /** Vazio quando o nome está livre. */
+  sellerId: string;
+  min: number;
+  endsAt: number;
+  extensions: number;
+  bids: AuctionBid[];
+  status: "open" | "sold" | "void";
+  note?: string;
+}
+
+export type CupRoundName = "oitavas" | "quartas" | "semi" | "final";
+
+export interface KnockoutTie {
+  id: string;
+  round: CupRoundName;
+  homeId: string;
+  awayId: string;
+  /** Próxima mão a jogar. 2 quer dizer que as duas já foram. */
+  leg: 0 | 1 | 2;
+  h1: number | null;
+  a1: number | null;
+  h2: number | null;
+  a2: number | null;
+  pens: string;
+  winnerId: string;
+}
+
+export interface CupState {
+  name: string;
+  ties: KnockoutTie[];
+  /** Ordem do sorteio, para a animação. */
+  draw: string[];
+}
+
+export interface LibFixture {
+  round: number;
+  homeId: string;
+  awayId: string;
+  homeGoals: number | null;
+  awayGoals: number | null;
+}
+
+export interface LibState {
+  groups: { name: string; clubIds: string[] }[];
+  fixtures: LibFixture[];
+  stage: "groups" | "qf" | "sf" | "final" | "done";
+  ties: KnockoutTie[];
+  groupDay: number;
 }
 
 export interface JobOffer {
@@ -184,6 +250,16 @@ export interface LeagueDump {
   seasons?: SeasonRecord[];
   offers?: JobOffer[];
   sacked?: boolean;
+  windowKind?: WindowKind;
+  windowClosesAt?: number;
+  midDone?: boolean;
+  auctions?: Auction[];
+  guests?: Club[];
+  copa?: CupState;
+  lib?: LibState;
+  /** G4 que entra na Libertadores desta temporada. */
+  libQualified?: string[];
+  honours?: { season: number; title: string; winner: string }[];
 }
 
 export type LeagueOp =
@@ -208,6 +284,10 @@ export type LeagueOp =
   | { op: "job"; clubId: string }
   | { op: "play"; count?: number }
   | { op: "newSeason" }
+  | { op: "tick" }
+  | { op: "closeWindow" }
+  | { op: "auction"; playerId: string }
+  | { op: "bid"; auctionId: string; amount: number }
   | { op: "transfer"; playerId: string }
   | { op: "kick"; clubId: string }
   | { op: "leave" };
