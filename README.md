@@ -2,7 +2,15 @@
 
 Jogo entre amigos, no celular, em português do Brasil. Cada um monta um time de lendas no auge da carreira. No fim o jogo diz quem montou o melhor: campo com camisa e nome, nota de elenco, nota de time, ranking, placar de campo neutro e o que cada time acertou ou onde ficou curto.
 
-Não precisa de conta. Entra com apelido, cria uma sala ou entra pelo código. De 2 a 8 pessoas, cada uma no próprio celular, com o estado sincronizado na hora.
+O jogo publicado está em [https://gabriel7z.github.io/draft-de-lendas/](https://gabriel7z.github.io/draft-de-lendas/).
+
+## Como jogar
+
+Não precisa de conta. Abre o site, escolhe um apelido e cria a sala. O botão **Copiar link** manda o endereço da mesa. Cada amigo abre esse link no próprio celular, coloca o apelido e entra. De 2 a 8 pessoas.
+
+A sala fica no celular de quem criou. Esse aparelho é quem confirma as escolhas, o relógio e o resultado, e todo mundo vê a mesma coisa. Se a tela fechar, abre o mesmo link de novo: a mesa reconhece o celular. Se quem criou sair de vez, o próximo da mesa assume.
+
+No site, o comentarista escreve o texto sozinho, com os números da partida. Não há chave de inteligência artificial no navegador.
 
 ## Como rodar
 
@@ -13,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Abre `http://localhost:5173` no computador e no celular (os dois precisam alcançar essa máquina). O servidor da sala fica em `http://localhost:3788`. No modo de desenvolvimento o Vite encaminha a conexão em tempo real para lá.
+Abre `http://localhost:5173`. Esse modo usa o servidor Node da sala, em `http://localhost:3788`, e é o caminho em que o comentarista pode pedir um texto a uma API se existir chave no ambiente.
 
 Para testar no mesmo computador como se fossem três celulares, abre a sala em uma janela normal e em janelas anônimas, ou usa o atalho:
 
@@ -24,10 +32,19 @@ npm run sim
 
 `npm test` cobre a busca (Fenômeno, Gaúcho, Noer, Croyff, Kross), a nota, um jogo de três pessoas e a sincronização por sala. `npm run sim` imprime o comentarista de um jogo de exemplo.
 
-Para subir do jeito que iria para um servidor, ainda na sua máquina:
+O build que vai para o GitHub Pages é estático e joga direto entre os celulares, sem esse servidor:
 
 ```bash
-npm run build
+npm run build:pages
+npm run preview
+```
+
+Abre `http://127.0.0.1:4173/draft-de-lendas/`.
+
+Para subir o site junto com o servidor Node, ainda na sua máquina:
+
+```bash
+npm run build:server
 npm start
 ```
 
@@ -56,22 +73,20 @@ O banco começa com mais de 400 lendas e craques, de várias eras, e uma lista d
 
 ## Comentarista
 
-Se existir `OPENAI_API_KEY` ou `LLM_API_KEY`, o servidor pede um texto no estilo de transmissão para uma API compatível com a da OpenAI. O endereço e o modelo saem de `OPENAI_BASE_URL` e `OPENAI_MODEL` (ou `LLM_BASE_URL` e `LLM_MODEL`). O exemplo está em `.env.example`.
+No GitHub Pages o texto sai das regras do jogo. A chave de uma API não entra no site.
 
-Sem chave, o jogo escreve o texto sozinho, com os números da partida. Os dois celulares continuam vendo o mesmo resultado.
+Quem roda o servidor Node (`npm run dev` ou `npm run build:server && npm start`) pode definir `OPENAI_API_KEY` ou `LLM_API_KEY`. O servidor pede um texto no estilo de transmissão para uma API compatível com a da OpenAI. O endereço e o modelo saem de `OPENAI_BASE_URL` e `OPENAI_MODEL` (ou `LLM_BASE_URL` e `LLM_MODEL`). O exemplo está em `.env.example`. Sem chave, o servidor também escreve o texto sozinho.
 
 ## Placar
 
 Os gols do campo neutro saem de um sorteio com semente. A semente usa a sala e os elencos, então todo mundo vê o mesmo placar. O vencedor do ranking é quem tem a maior nota de time. Se o campeão do turno simulado for outro, o comentarista avisa.
 
-## O que falta para colocar online
+## Onde o jogo está no ar
 
-Não há deploy feito. Para publicar:
+O site público é o GitHub Pages: [https://gabriel7z.github.io/draft-de-lendas/](https://gabriel7z.github.io/draft-de-lendas/). Cada push na `main` gera o site de novo, pelo workflow `.github/workflows/pages.yml`.
 
-1. Um processo só de Node (`npm run build && npm start`), com `PORT` definido pelo provedor.
-2. As salas ficam na memória. Um servidor basta para a mesa. Se houver mais de uma instância, precisa de sala compartilhada (por exemplo Redis) e de sessão grudada no mesmo processo. Do jeito que está, reiniciar o servidor apaga as salas abertas.
-3. HTTPS na frente, para o celular confiar no link.
-4. A chave do comentarista, se quiser o texto com IA. Sem ela o jogo funciona.
-5. O repositório ainda está como rascunho privado. Publicar o nome é um passo à parte, e não foi feito.
+A partida não passa por um servidor nosso. Os celulares se acham por relays públicos (sem conta e sem chave) e, a partir daí, falam direto entre si. Quem criou a sala guarda a mesa. Se todo mundo fechar o jogo ao mesmo tempo, a sala acaba. Em algumas redes muito fechadas o celular pode não completar a ligação direta; aí vale tentar outra rede.
+
+O servidor Node continua no repositório para quem quiser rodar a mesa num computador só, com o comentarista por IA. Nesse modo as salas ficam na memória daquele processo: reiniciar apaga a mesa, e mais de uma instância pediria um lugar compartilhado para as salas.
 
 Não há conta, banco de dados nem aplicativo nas lojas. O atalho de “adicionar à tela inicial” usa o manifesto que já está no site.

@@ -49,7 +49,7 @@ export function Lobby({ game }: { game: Game }) {
           {copied ? "Link copiado" : "Copiar link"}
         </button>
       </div>
-      <p className="lede">Manda o código no grupo. Cada um entra pelo próprio celular.</p>
+      <p className="lede">Manda o link no grupo. Cada amigo abre no próprio celular. As letras grandes são só o apelido da sala.</p>
 
       <PlayerList game={game} />
 

@@ -2,10 +2,9 @@ import { Home, Splash } from "./screens/Home";
 import { Lobby } from "./screens/Lobby";
 import { Draft } from "./screens/Draft";
 import { Results } from "./screens/Results";
-import { useGame } from "./useGame";
+import type { Game } from "./useGame";
 
-export function App() {
-  const game = useGame();
+export function Shell({ game }: { game: Game }) {
   const phase = game.room?.phase;
 
   return (

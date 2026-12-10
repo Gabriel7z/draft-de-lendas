@@ -1,10 +1,10 @@
 {
   "name": "Draft de Lendas",
   "short_name": "Lendas",
-  "start_url": "/",
+  "start_url": ".",
   "display": "standalone",
   "background_color": "#07140e",
   "theme_color": "#07140e",
   "lang": "pt-BR",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

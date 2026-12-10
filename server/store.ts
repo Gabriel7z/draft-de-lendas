@@ -7,7 +7,7 @@ import { bestSlotFor, rateSquad, remapSlots } from "../shared/ratings";
 import { buildResults } from "../shared/simulate";
 import { cleanNick, randomCode } from "../shared/text";
 import { snakePlayerId } from "../shared/turn";
-import type { Commentary, Mode, Phase, PublicPlayer, PublicRoom, Results, RoomSettings } from "../shared/types";
+import type { Commentary, Mode, Phase, PublicPlayer, PublicRoom, Results, RoomDump, RoomSettings } from "../shared/types";
 
 export class GameError extends Error {}
 
@@ -43,10 +43,10 @@ export class RoomStore {
 
   constructor(private now: () => number = Date.now) {}
 
-  create(playerId: string, nickname: string): PublicRoom {
+  create(playerId: string, nickname: string, preferredCode?: string): PublicRoom {
     this.dropIfLobbyingElsewhere(playerId);
     const nick = this.nick(nickname);
-    const room = this.makeRoom(playerId, nick);
+    const room = this.makeRoom(playerId, nick, preferredCode);
     this.rooms.set(room.code, room);
     this.prune();
     return this.present(room, playerId, false);
@@ -275,6 +275,54 @@ export class RoomStore {
     }
   }
 
+  setHost(code: string, playerId: string): void {
+    const room = this.must(code);
+    if (!room.players.some((player) => player.id === playerId)) {
+      throw new GameError("Esse jogador não está na sala.");
+    }
+    room.hostId = playerId;
+  }
+
+  dump(code: string): RoomDump {
+    const room = this.must(code);
+    return {
+      code: room.code,
+      hostId: room.hostId,
+      settings: { ...room.settings },
+      phase: room.phase,
+      players: room.players.map((player) => this.publicPlayer(player)),
+      pickIndex: room.pickIndex,
+      deadline: room.deadline,
+      results: room.results,
+      commentary: room.commentary,
+      createdAt: room.createdAt,
+    };
+  }
+
+  load(dump: RoomDump): void {
+    this.rooms.set(dump.code, {
+      code: dump.code,
+      hostId: dump.hostId,
+      settings: { ...dump.settings },
+      phase: dump.phase,
+      players: dump.players.map((player) => ({
+        id: player.id,
+        nickname: player.nickname,
+        connected: player.connected,
+        formationId: player.formationId,
+        formationLocked: player.formationLocked,
+        slots: [...player.slots],
+        coachId: player.coachId,
+        ready: player.ready,
+      })),
+      pickIndex: dump.pickIndex,
+      deadline: dump.deadline,
+      results: dump.results,
+      commentary: dump.commentary,
+      createdAt: dump.createdAt,
+    });
+  }
+
   setCommentary(code: string, text: string, source: Commentary["source"]): void {
     const room = this.rooms.get(this.cleanCode(code));
     if (!room || room.phase !== "results" || !text.trim()) return;
@@ -344,8 +392,9 @@ export class RoomStore {
     };
   }
 
-  private makeRoom(hostId: string, nickname: string): Room {
-    let code = randomCode();
+  private makeRoom(hostId: string, nickname: string, preferred?: string): Room {
+    const wanted = preferred?.toUpperCase().replace(/[^A-Z0-9]/g, "") ?? "";
+    let code = wanted.length >= 4 && wanted.length <= 6 ? wanted : randomCode();
     while (this.rooms.has(code)) code = randomCode();
     return {
       code,

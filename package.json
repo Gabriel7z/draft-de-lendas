@@ -7,6 +7,9 @@
     "dev": "concurrently -n server,web -c cyan,green \"tsx watch server/index.ts\" \"vite\"",
     "start": "NODE_ENV=production tsx server/index.ts",
     "build": "vite build",
+    "build:pages": "VITE_BASE=/draft-de-lendas/ vite build",
+    "build:server": "VITE_TRANSPORT=server vite build",
+    "preview": "VITE_BASE=/draft-de-lendas/ vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "sim": "tsx scripts/sim-three.ts"
@@ -16,7 +19,8 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "socket.io": "^4.8.1",
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.1",
+    "trystero": "^0.27.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

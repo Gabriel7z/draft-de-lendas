@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { io as ioClient, type Socket } from "socket.io-client";
 import { ratingConfig } from "../shared/config";
+import { extractToken, shortCode } from "../shared/links";
 import { positionPenalty } from "../shared/formations";
 import { legends } from "../shared/legends";
 import { searchPeople } from "../shared/search";
@@ -35,6 +36,14 @@ describe("busca", () => {
     for (const pos of ["GK", "CB", "RB", "LB", "CDM", "CM", "CAM", "RW", "LW", "ST", "RM", "LM", "RWB", "LWB"]) {
       assert.ok(legends.filter((legend) => legend.positions.includes(pos as never)).length >= 8, pos);
     }
+  });
+});
+
+describe("link da sala", () => {
+  it("entende link, código completo e as cinco letras", () => {
+    assert.equal(extractToken("https://gabriel7z.github.io/draft-de-lendas/#s/Q3BC5~abcdefghijABCDEFG12345"), "Q3BC5~abcdefghijABCDEFG12345");
+    assert.equal(shortCode("Q3BC5~abcdefghijABCDEFG12345"), "Q3BC5");
+    assert.equal(extractToken("k7q2m"), "K7Q2M");
   });
 });
 
@@ -98,6 +107,18 @@ describe("três jogadores", () => {
     assert.notEqual(room.turnPlayerId, "bia-guest1");
     const used = new Set(room.players.flatMap((player) => player.slots.filter(Boolean)));
     assert.equal(used.size, room.players.reduce((sum, player) => sum + player.slots.filter(Boolean).length, 0));
+  });
+
+  it("guarda a sala e devolve a mesma mesa", () => {
+    const store = new RoomStore(() => 10);
+    const room = store.create("nando-host", "Nando", "Q3BC5");
+    store.join(room.code, "bia-guest1", "Bia");
+    const other = new RoomStore(() => 10);
+    other.load(store.dump(room.code));
+    const again = other.present(room.code, "bia-guest1", false);
+    assert.equal(again.code, "Q3BC5");
+    assert.equal(again.players.map((player) => player.nickname).join(","), "Nando,Bia");
+    assert.equal(again.youId, "bia-guest1");
   });
 
   it("não começa com uma pessoa e não passa de oito", () => {

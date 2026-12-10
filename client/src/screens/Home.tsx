@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BANK_NOTE } from "../../../shared/config";
 import { coaches } from "../../../shared/data/coaches";
 import { legends } from "../../../shared/legends";
+import { extractToken } from "../links";
 import { codeFromLocation, type Game } from "../useGame";
 
 export function Home({ game }: { game: Game }) {
@@ -59,25 +60,28 @@ export function Home({ game }: { game: Game }) {
           <span>Código da sala</span>
           <input
             value={code}
-            maxLength={5}
+            maxLength={200}
             autoCapitalize="characters"
             autoCorrect="off"
-            placeholder="Ex.: K7Q2M"
-            onChange={(event) => setCode(event.target.value.toUpperCase())}
+            placeholder="Link ou código da sala"
+            onChange={(event) => {
+              const value = event.target.value;
+              setCode(value.includes("~") || value.includes("/") || value.includes("#") ? value : value.toUpperCase());
+            }}
           />
         </label>
         <div className="split">
           <button className="btn gold" disabled={pending !== null} onClick={() => run("join")}>
             {pending === "join" ? "Entrando…" : "Entrar"}
           </button>
-          <button className="btn ghost" disabled={pending !== null || code.trim().length < 4} onClick={() => run("watch")}>
+          <button className="btn ghost" disabled={pending !== null || extractToken(code).length < 4} onClick={() => run("watch")}>
             Só ver
           </button>
         </div>
       </section>
 
       <p className="fine">
-        {legends.length} lendas e {coaches.length} técnicos no banco. Sem conta. De 2 a 8 pessoas.
+        {legends.length} lendas e {coaches.length} técnicos no banco. Sem conta. De 2 a 8 pessoas. Quem cria a sala segura a mesa no próprio celular: manda o link e, se a tela fechar, abre de novo que a partida reconhece.
       </p>
       <p className="fine">{BANK_NOTE}</p>
     </main>

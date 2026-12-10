@@ -5,6 +5,7 @@ const api = process.env.DRAFT_API ?? "http://127.0.0.1:3788";
 
 export default defineConfig({
   root: "client",
+  base: process.env.VITE_BASE ?? "/",
   plugins: [react()],
   server: {
     port: 5173,

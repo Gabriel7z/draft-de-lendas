@@ -129,3 +129,17 @@ export interface PublicRoom {
   commentary: Commentary | null;
   serverNow: number;
 }
+
+/** Foto da sala, o bastante para outro celular continuar a mesa. */
+export interface RoomDump {
+  code: string;
+  hostId: string;
+  settings: RoomSettings;
+  phase: Phase;
+  players: PublicPlayer[];
+  pickIndex: number;
+  deadline: number | null;
+  results: Results | null;
+  commentary: Commentary | null;
+  createdAt: number;
+}

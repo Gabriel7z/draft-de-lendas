@@ -4,6 +4,8 @@ import { legendById } from "../../shared/legends";
 import { fmt } from "../../shared/text";
 import type { PublicRoom } from "../../shared/types";
 import { kitFor } from "./kits";
+import { roomUrl } from "./links";
+import { loadSession } from "./session";
 
 export function resultText(room: PublicRoom): string {
   if (!room.results) return "Draft de Lendas";
@@ -25,8 +27,14 @@ export function resultText(room: PublicRoom): string {
   return lines.join("\n");
 }
 
+function linkFor(code: string): string {
+  const saved = loadSession();
+  const token = saved && saved.code === code && saved.token ? saved.token : code;
+  return roomUrl(token);
+}
+
 export async function shareLink(room: PublicRoom) {
-  const url = `${location.origin}/s/${room.code}`;
+  const url = linkFor(room.code);
   const text = resultText(room);
   if (navigator.share) {
     try {
@@ -40,8 +48,7 @@ export async function shareLink(room: PublicRoom) {
 }
 
 export async function copyLink(code: string) {
-  const url = `${location.origin}/s/${code}`;
-  await navigator.clipboard.writeText(url);
+  await navigator.clipboard.writeText(linkFor(code));
 }
 
 export async function downloadCard(room: PublicRoom) {
