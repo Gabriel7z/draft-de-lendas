@@ -94,7 +94,8 @@ export function hydrate(dump: LeagueDump): LeagueDump {
 export function feeNeed(dump: LeagueDump, proposal: Proposal): number {
   const to = dump.clubs.find((club) => club.id === proposal.toId);
   if (!to) return proposal.cash;
-  const outgoing = proposal.playersIn.reduce((sum, id) => sum + (legendById.has(id) ? playerValue(legendById.get(id)!) : 0), 0);
+  const listed = (ids: string[]) => ids.reduce((sum, id) => sum + (legendById.has(id) ? playerValue(legendById.get(id)!) : 0), 0);
+  const outgoing = Math.max(0, listed(proposal.playersIn) - listed(proposal.playersOut));
   const ratio = 1.12 - (5 - to.reputation) * 0.04;
   const stars = [...rosterIds(to)]
     .sort((a, b) => playerValue(legendById.get(b)!) - playerValue(legendById.get(a)!))

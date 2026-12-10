@@ -558,6 +558,7 @@ function MarketPane({
   const [bonus, setBonus] = useState(0);
   const [sellOn, setSellOn] = useState(0);
   const [loan, setLoan] = useState(false);
+  const [give, setGive] = useState<string[]>([]);
   const owned = useMemo(() => new Set(dump.clubs.flatMap((club) => rosterIds(club))), [dump]);
   const free = useMemo(() => {
     const pool = legends.filter((legend) => !owned.has(legend.id));
@@ -693,7 +694,20 @@ function MarketPane({
           <button type="button" className={loan ? "chip on" : "chip"} onClick={() => setLoan((value) => !value)}>
             {loan ? "Empréstimo" : "Contrato definitivo"}
           </button>
-          <p className="fine">O agente pede cerca de {wageAsk(target.playerId, mine.reputation)} de salário. A banca responde com o caixa e a necessidade do elenco.</p>
+          <p className="fine">Entregar na troca</p>
+          <div className="chips">
+            {mine.reserves.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={give.includes(id) ? "chip on" : "chip"}
+                onClick={() => setGive((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))}
+              >
+                {playerName(id)}
+              </button>
+            ))}
+          </div>
+          <p className="fine">O agente pede cerca de {wageAsk(target.playerId, mine.reputation)} de salário. A banca desconta quem você entrega e responde conforme o caixa.</p>
           <button
             className="btn ghost"
             disabled={busy || cash > mine.budget}
@@ -702,7 +716,7 @@ function MarketPane({
                 op: "propose",
                 toId: target.clubId,
                 cash,
-                playersOut: [],
+                playersOut: give,
                 playersIn: [target.playerId],
                 wage,
                 years,
