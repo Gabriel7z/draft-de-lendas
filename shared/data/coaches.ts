@@ -1,0 +1,108 @@
+import type { Coach } from "../types";
+import { parseCoaches, type CoachRow } from "./rows";
+
+/**
+ * Técnicos e a nota de pico do banco.
+ * Mesma escala editorial dos jogadores: 97 é época, 84 é bom de campeonato nacional.
+ */
+const rows: CoachRow[] = [
+  ["Pep Guardiola", "Guardiola", "Pep|Guardiola", "ESP", 97, "2008–2023", "Posse e ataque posicional"],
+  ["Alex Ferguson", "Ferguson", "Sir Alex|Ferguson", "SCO", 96, "1986–2013", "Elenco, padrão e final"],
+  ["Arrigo Sacchi", "Sacchi", "Sacchi", "ITA", 95, "1987–1994", "Pressão e linha alta"],
+  ["Rinus Michels", "Michels", "Michels", "NED", 95, "1965–1988", "Futebol total"],
+  ["Johan Cruyff", "Cruyff", "Croyff|Cruiff|Cruyff", "NED", 94, "1988–1996", "Posição e criatividade"],
+  ["Valeriy Lobanovskyi", "Lobanovskyi", "Lobanovski|Lobanovsky", "UKR", 94, "1975–1990", "Coletivo e pressão"],
+  ["Carlo Ancelotti", "Ancelotti", "Carleto|Ancelotti", "ITA", 94, "2003–2024", "Vestiário e final"],
+  ["Helenio Herrera", "Herrera", "HH|Helenio", "ARG", 93, "1960–1967", "Catenaccio e preparo"],
+  ["José Mourinho", "Mourinho", "Mourinho|Special One", "POR", 93, "2003–2012", "Jogo direto e mata-mata"],
+  ["Viktor Maslov", "Maslov", "Maslov", "URS", 91, "1962–1970", "Pressão que antecipou o total"],
+  ["Vicente del Bosque", "Del Bosque", "Del Bosque", "ESP", 92, "1999–2012", "Equilíbrio e estrela solta"],
+  ["Jürgen Klopp", "Klopp", "Klopp", "GER", 92, "2013–2024", "Gegenpressing"],
+  ["Marcello Lippi", "Lippi", "Lippi", "ITA", 92, "1995–2006", "Bloco e bola parada"],
+  ["Bob Paisley", "Paisley", "Paisley", "ENG", 92, "1974–1983", "Simplicidade que ganhava"],
+  ["Telê Santana", "Telê", "Tele Santana|Tele|Tele Santana", "BRA", 92, "1982–1986", "Toque e ataque"],
+  ["Fabio Capello", "Capello", "Capello", "ITA", 91, "1992–2006", "Defesa e resultado"],
+  ["Bill Shankly", "Shankly", "Shankly", "ENG", 91, "1959–1974", "Intensidade e identificação"],
+  ["Brian Clough", "Clough", "Clough", "ENG", 91, "1975–1984", "Coletivo acima da estrela"],
+  ["Mário Zagallo", "Zagallo", "Zagallo", "BRA", 91, "1970–1998", "Equilíbrio brasileiro"],
+  ["Helmut Schön", "Schön", "Schon|Helmut Schon", "GER", 91, "1964–1978", "Seleção de ciclo"],
+  ["Ernst Happel", "Happel", "Happel", "AUT", 91, "1970–1987", "Tática fria e eficaz"],
+  ["Alf Ramsey", "Ramsey", "Ramsey", "ENG", 90, "1963–1974", "Sem ponta, com bloco"],
+  ["Matt Busby", "Busby", "Matt Busby", "SCO", 90, "1945–1969", "Jovens e ataque"],
+  ["Herbert Chapman", "Chapman", "Chapman", "ENG", 90, "1925–1934", "WM e modernização"],
+  ["Vittorio Pozzo", "Pozzo", "Pozzo", "ITA", 90, "1934–1938", "Método italiano"],
+  ["Béla Guttmann", "Guttmann", "Guttmann", "HUN", 90, "1958–1962", "Ataque e 4-2-4"],
+  ["César Luis Menotti", "Menotti", "Menotti|Flaco", "ARG", 90, "1974–1983", "Toque e ideologia"],
+  ["Zinedine Zidane", "Zidane", "Zizou tecnico|Zidane", "FRA", 90, "2016–2021", "Vestiário de estrela"],
+  ["Luis Enrique", "L. Enrique", "Luis Enrique|Luís Enrique|Lucho", "ESP", 90, "2014–2025", "Pressão e intensidade"],
+  ["Marcelo Bielsa", "Bielsa", "Bielsa|El Loco", "ARG", 90, "1990–2022", "Marcação e obsessão"],
+  ["Lionel Scaloni", "Scaloni", "Scaloni", "ARG", 90, "2018–2024", "Bloco e liberdade"],
+  ["Jupp Heynckes", "Heynckes", "Heynckes", "GER", 90, "1997–2013", "Equilíbrio alemão"],
+  ["Ottmar Hitzfeld", "Hitzfeld", "Hitzfeld", "GER", 90, "1997–2001", "Controle de elenco"],
+  ["Louis van Gaal", "Van Gaal", "Van Gaal", "NED", 90, "1995–2014", "Posse e regras"],
+  ["Arsène Wenger", "Wenger", "Wenger", "FRA", 89, "1996–2008", "Ataque e formação"],
+  ["Giovanni Trapattoni", "Trapattoni", "Trapattoni|Trap", "ITA", 89, "1976–1991", "Defesa e contra-ataque"],
+  ["Nereo Rocco", "Rocco", "Rocco", "ITA", 89, "1961–1973", "Catenaccio de vestiário"],
+  ["Gusztáv Sebes", "Sebes", "Sebes", "HUN", 89, "1949–1956", "Aranycsapat"],
+  ["Hansi Flick", "Flick", "Flick", "GER", 89, "2019–2025", "Linha alta e transição"],
+  ["Antonio Conte", "Conte", "Conte", "ITA", 89, "2011–2023", "Bloco de três e corrida"],
+  ["Udo Lattek", "Lattek", "Lattek", "GER", 88, "1970–1991", "Campanha longa"],
+  ["Ștefan Kovács", "Kovács", "Kovacs|Stefan Kovacs", "ROU", 88, "1971–1973", "Ajax total"],
+  ["Carlos Bilardo", "Bilardo", "Bilardo", "ARG", 88, "1983–1990", "Resultado e estudo"],
+  ["Enzo Bearzot", "Bearzot", "Bearzot", "ITA", 88, "1975–1986", "Bloco italiano"],
+  ["Otto Rehhagel", "Rehhagel", "Rehhagel", "GER", 88, "1995–2004", "Coletivo improvável"],
+  ["Didier Deschamps", "Deschamps", "Deschamps", "FRA", 88, "2012–2024", "Equilíbrio de seleção"],
+  ["Joachim Löw", "Löw", "Low|Joachim Low", "GER", 88, "2006–2014", "Posse alemã"],
+  ["Thomas Tuchel", "Tuchel", "Tuchel", "GER", 88, "2020–2024", "Organização e ajuste"],
+  ["Diego Simeone", "Simeone", "Cholo|Simeone", "ARG", 88, "2012–2024", "Intensidade e bloco baixo"],
+  ["Luiz Felipe Scolari", "Felipão", "Felipao|Scolari|Big Phil", "BRA", 88, "2002–2013", "Grupo e mata-mata"],
+  ["Aimé Jacquet", "Jacquet", "Jacquet", "FRA", 87, "1993–1998", "Coletivo de casa"],
+  ["Sepp Herberger", "Herberger", "Herberger", "GER", 87, "1954", "Milagre de Berna"],
+  ["Miguel Muñoz", "Muñoz", "Munoz", "ESP", 87, "1960–1974", "Ciclo do Real"],
+  ["Marcelo Gallardo", "Gallardo", "Muñeco|Gallardo", "ARG", 87, "2014–2023", "Pressão e identidade"],
+  ["Massimiliano Allegri", "Allegri", "Allegri", "ITA", 87, "2011–2024", "Gestão e resultado"],
+  ["Hennes Weisweiler", "Weisweiler", "Weisweiler", "GER", 86, "1964–1975", "Formação de elenco"],
+  ["Jock Stein", "Stein", "Jock Stein", "SCO", 88, "1965–1978", "Coletivo escocês"],
+  ["Frank Rijkaard", "Rijkaard", "Rijkaard tecnico", "NED", 86, "2003–2008", "Posse e estrela"],
+  ["Guus Hiddink", "Hiddink", "Hiddink", "NED", 86, "1995–2009", "Seleção em Copa"],
+  ["Rafael Benítez", "Benítez", "Benitez", "ESP", 86, "2004–2010", "Mata-mata e ajuste"],
+  ["Vicente Feola", "Feola", "Feola", "BRA", 86, "1958", "O time de 58"],
+  ["Carlos Alberto Parreira", "Parreira", "Parreira", "BRA", 86, "1994–2006", "Equilíbrio de Copa"],
+  ["Tite", "Tite", "Adenor|Tite", "BRA", 86, "2010–2022", "Padrão e transição"],
+  ["Abel Ferreira", "Abel", "Abel Ferreira", "POR", 86, "2020–2024", "Organização e bola parada"],
+  ["Fernando Santos", "F. Santos", "Fernando Santos", "POR", 85, "2014–2016", "Bloco de seleção"],
+  ["Roberto Mancini", "Mancini", "Mancini tecnico", "ITA", 86, "2017–2021", "Posse e final"],
+  ["Luis Aragonés", "Aragonés", "Aragones|El Sabio", "ESP", 86, "2004–2008", "A escolha de um estilo"],
+  ["Xabi Alonso", "Xabi", "Xabi tecnico", "ESP", 85, "2022–2025", "Saída e controle"],
+  ["Aymoré Moreira", "Aymoré", "Aymore Moreira", "BRA", 84, "1962", "Bicampeonato"],
+  ["Jorge Jesus", "J. Jesus", "Jorge Jesus|JJ", "POR", 84, "2009–2020", "Ataque e pressão"],
+  ["Vanderlei Luxemburgo", "Luxemburgo", "Luxa", "BRA", 84, "1993–2005", "Intensidade e elenco"],
+  ["Manuel Pellegrini", "Pellegrini", "Pellegrini", "CHI", 84, "2009–2016", "Posse calma"],
+  ["Mauricio Pochettino", "Pochettino", "Pochettino", "ARG", 84, "2014–2020", "Pressão e jovens"],
+  ["Julian Nagelsmann", "Nagelsmann", "Nagelsmann", "GER", 84, "2019–2024", "Ajuste e linha alta"],
+  ["Ronald Koeman", "Koeman", "Koeman tecnico", "NED", 84, "2014–2021", "Construção"],
+  ["Unai Emery", "Emery", "Unai|Emery", "ESP", 83, "2013–2024", "Mata-mata europeu"],
+  ["Mikel Arteta", "Arteta", "Arteta", "ESP", 83, "2020–2025", "Organização"],
+  ["Carlos Queiroz", "Queiroz", "Queiroz", "POR", 83, "2000–2010", "Estrutura de seleção"],
+  ["Renato Portaluppi", "Renato", "Renato Gaucho|Renato Gaúcho", "BRA", 83, "2016–2023", "Grupo e verticalidade"],
+  ["Roberto Martínez", "R. Martínez", "Roberto Martinez", "ESP", 83, "2013–2018", "Posse"],
+  ["Otto Glória", "Otto Glória", "Otto Gloria", "BRA", 82, "1960–1970", "Escola brasileira"],
+  ["Flávio Costa", "Flávio Costa", "Flavio Costa", "BRA", 82, "1940–1950", "Maracanazo do outro lado"],
+  ["Muricy Ramalho", "Muricy", "Muricy", "BRA", 82, "2006–2011", "Defesa e série"],
+  ["Dorival Júnior", "Dorival", "Dorival", "BRA", 82, "2020–2024", "Gestão de elenco"],
+  ["Gareth Southgate", "Southgate", "Southgate", "ENG", 82, "2018–2024", "Bloco de seleção"],
+  ["Erik ten Hag", "Ten Hag", "Ten Hag", "NED", 82, "2018–2022", "Pressão e posse"],
+  ["Mano Menezes", "Mano", "Mano Menezes", "BRA", 81, "2008–2012", "Transição"],
+  ["Fernando Diniz", "Diniz", "Diniz", "BRA", 80, "2019–2023", "Relação e posse"],
+];
+
+export const coaches: Coach[] = parseCoaches(rows);
+
+const ids = new Set<string>();
+for (const coach of coaches) {
+  if (ids.has(coach.id)) throw new Error(`Técnico repetido: ${coach.id}`);
+  ids.add(coach.id);
+  if (coach.peak < 75 || coach.peak > 99) throw new Error(`Nota de técnico fora da escala: ${coach.name}`);
+}
+
+export const coachById = new Map(coaches.map((coach) => [coach.id, coach]));
