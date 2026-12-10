@@ -14,7 +14,7 @@ export function Shell({ game }: { game: Game }) {
           {game.error}
         </div>
       ) : null}
-      {!game.connected && !game.booting ? <div className="offline">Reconectando…</div> : null}
+      {game.room && !game.connected && !game.booting ? <div className="offline">Reconectando…</div> : null}
       {game.booting && !game.room ? <Splash /> : null}
       {!game.room && !game.booting ? <Home game={game} /> : null}
       {phase === "lobby" ? <Lobby game={game} /> : null}
