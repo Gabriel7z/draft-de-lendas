@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium, type Page } from "playwright-core";
 
 const base = process.env.DRAFT_URL ?? "http://127.0.0.1:4173/draft-de-lendas/";
-const shot = "/opt/cursor/artifacts";
+const shot = process.env.SHOT ?? "/opt/cursor/artifacts";
 
 async function main() {
   await mkdir(shot, { recursive: true });

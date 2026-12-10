@@ -1,3 +1,4 @@
+import { hydrate } from "./career";
 import type { PendingAction, StoredLeague } from "./types";
 
 /**
@@ -60,9 +61,10 @@ export function decodeBackup(text: string): StoredLeague {
   }
   const body = parsed as { kind?: string; record?: StoredLeague; dump?: StoredLeague["dump"] };
   const record = body.kind === "draft-de-lendas-liga" ? body.record : (body as StoredLeague);
-  if (!record?.dump || record.dump.version !== 1 || !record.dump.code || !Array.isArray(record.dump.clubs)) {
+  if (!record?.dump || (record.dump.version !== 1 && record.dump.version !== 2) || !record.dump.code || !Array.isArray(record.dump.clubs)) {
     throw new Error("Não reconheci essa liga. O arquivo precisa ter saído deste jogo.");
   }
+  hydrate(record.dump);
   record.seats = Array.isArray(record.seats) ? record.seats : [];
   record.role = record.role ?? "member";
   record.token = record.token ?? "";

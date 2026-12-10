@@ -17,6 +17,7 @@ import {
   positionPrize,
   squadCap,
 } from "./config";
+import { advanceCup, ageSquads, cupTiesDue, hydrate, playerVeto, promoteYouth, renew, returnLoans, reviewBoard, scout, sealDeal, settleMatchday, takeJob, upgrade } from "./career";
 import { lineCpu, resolveCpuProposal, runCpuWindow } from "./cpu";
 import { LeagueError, buyFreeAgent, clubOrThrow, executeProposal, givePlayer, nextId, remember, sellClubPlayer } from "./market";
 import { narrateRound } from "./round";
@@ -49,7 +50,7 @@ function settingsOf(base: LeagueSettings, partial?: Partial<LeagueSettings>): Le
 
 function blank(code: string, name: string, mode: LeagueDump["mode"], commissionerId: string, settings: LeagueSettings, now: number): LeagueDump {
   return {
-    version: 1,
+    version: 2,
     code,
     name,
     mode,
@@ -127,8 +128,8 @@ export class LeagueStore {
   }
 
   load(dump: LeagueDump) {
-    if (dump.version !== 1) throw new LeagueError("Essa liga é de uma versão que este jogo não abre.");
-    this.leagues.set(dump.code, dump);
+    if (dump.version !== 1 && dump.version !== 2) throw new LeagueError("Essa liga é de uma versão que este jogo não abre.");
+    this.leagues.set(dump.code, hydrate(structuredClone(dump)));
   }
 
   dump(code: string): LeagueDump {
@@ -173,9 +174,25 @@ export class LeagueStore {
       case "sell":
         return sellClubPlayer(dump, this.mine(dump, playerId), op.playerId);
       case "propose":
-        return this.propose(dump, this.mine(dump, playerId), op.toId, op.cash, op.playersOut, op.playersIn);
+        return this.propose(dump, this.mine(dump, playerId), op);
       case "answer":
-        return this.answer(dump, this.mine(dump, playerId), op.proposalId, op.decision, op.cash);
+        return this.answer(dump, this.mine(dump, playerId), op);
+      case "renew":
+        return renew(dump, this.mine(dump, playerId), op.playerId, op.wage, op.years);
+      case "upgrade":
+        return upgrade(dump, this.mine(dump, playerId), op.part);
+      case "tactic":
+        this.mine(dump, playerId).tactic = op.mentality;
+        return;
+      case "train":
+        this.mine(dump, playerId).focus = op.focus;
+        return;
+      case "scout":
+        return scout(dump, this.mine(dump, playerId));
+      case "promote":
+        return promoteYouth(dump, this.mine(dump, playerId), op.playerId);
+      case "job":
+        return takeJob(dump, playerId, op.clubId);
       case "play":
         return this.play(dump, playerId, op.count ?? 1);
       case "newSeason":
@@ -302,7 +319,8 @@ export class LeagueStore {
     if (current) club.reserves.push(current);
   }
 
-  private propose(dump: LeagueDump, from: Club, toId: string, cash: number, playersOut: string[], playersIn: string[]) {
+  private propose(dump: LeagueDump, from: Club, op: Extract<LeagueOp, { op: "propose" }>) {
+    const { toId, cash, playersOut, playersIn } = op;
     if (dump.phase !== "window") throw new LeagueError("A janela está fechada.");
     const to = clubOrThrow(dump, toId);
     if (to.id === from.id) throw new LeagueError("Proposta é para outro clube.");
@@ -323,28 +341,41 @@ export class LeagueStore {
       playersIn: uniqueIn,
       status: "pending" as const,
       waitingOn: to.id,
+      wage: op.wage,
+      years: op.years,
+      bonus: op.bonus,
+      sellOn: op.sellOn,
+      loan: op.loan,
+      talks: 1,
     };
     dump.proposals.push(proposal);
     if (to.controller === "cpu") resolveCpuProposal(dump, proposal);
   }
 
-  private answer(dump: LeagueDump, club: Club, proposalId: string, decision: "accept" | "reject" | "counter", cash?: number) {
-    const proposal = dump.proposals.find((item) => item.id === proposalId);
+  private answer(dump: LeagueDump, club: Club, op: Extract<LeagueOp, { op: "answer" }>) {
+    const proposal = dump.proposals.find((item) => item.id === op.proposalId);
     if (!proposal || proposal.status !== "pending") throw new LeagueError("Essa proposta não está mais na mesa.");
     if (proposal.waitingOn !== club.id) throw new LeagueError("A vez da resposta é do outro clube.");
-    if (decision === "reject") {
+    if (op.decision === "reject") {
       proposal.status = "rejected";
       return;
     }
-    if (decision === "counter") {
-      const next = Math.max(0, Math.round(cash ?? proposal.cash));
-      proposal.cash = next;
+    if (op.decision === "counter") {
+      proposal.cash = Math.max(0, Math.round(op.cash ?? proposal.cash));
+      if (op.wage !== undefined) proposal.wage = Math.max(0, Math.round(op.wage));
+      if (op.years !== undefined) proposal.years = Math.max(1, Math.min(5, Math.round(op.years)));
+      if (op.bonus !== undefined) proposal.bonus = Math.max(0, Math.round(op.bonus));
+      if (op.sellOn !== undefined) proposal.sellOn = Math.max(0, Math.min(30, Math.round(op.sellOn)));
+      proposal.talks = (proposal.talks ?? 1) + 1;
       proposal.waitingOn = proposal.waitingOn === proposal.toId ? proposal.fromId : proposal.toId;
       const target = clubOrThrow(dump, proposal.waitingOn);
       if (target.controller === "cpu") resolveCpuProposal(dump, proposal);
       return;
     }
+    const veto = playerVeto(dump, proposal);
+    if (veto) throw new LeagueError(veto);
     executeProposal(dump, proposal);
+    if (proposal.wage !== undefined || proposal.loan) sealDeal(dump, proposal);
   }
 
   private play(dump: LeagueDump, playerId: string, count: number) {
@@ -362,8 +393,20 @@ export class LeagueStore {
         break;
       }
       const played = playRoundFixtures(dump, round);
+      settleMatchday(dump, played);
       dump.playedRounds = round;
-      dump.notes.unshift({ round, text: narrateRound(dump, round, played) });
+      const due = cupTiesDue(dump);
+      let cupText = "";
+      if (due.length) {
+        const league = dump.fixtures;
+        dump.fixtures = due;
+        playRoundFixtures(dump, due[0].round);
+        settleMatchday(dump, due);
+        dump.fixtures = league;
+        cupText = advanceCup(dump);
+      }
+      const text = `${narrateRound(dump, round, played)}${cupText ? `\n\n${cupText}` : ""}`;
+      dump.notes.unshift({ round, text });
       dump.notes = dump.notes.slice(0, 12);
       dump.phase = round >= totalRounds(dump.fixtures) ? "season" : "window";
       if (dump.phase === "season") break;
@@ -378,6 +421,9 @@ export class LeagueStore {
       const club = dump.clubs.find((item) => item.id === row.clubId);
       if (club) club.budget += positionPrize(index + 1);
     });
+    returnLoans(dump);
+    reviewBoard(dump);
+    ageSquads(dump);
     const champion = dump.clubs.find((club) => club.id === table[0]?.clubId)?.name ?? "O campeão";
     if (dump.mode === "solo") this.promote(dump, table.map((row) => row.clubId));
     dump.notes.unshift({
@@ -388,6 +434,8 @@ export class LeagueStore {
     dump.name = dump.mode === "solo" ? (dump.division === 2 ? "Série B" : "Série A") : dump.name;
     dump.order = dump.clubs.map((club) => club.id);
     dump.fixtures = buildCalendar(dump.order, dump.settings.turns);
+    dump.cup = [];
+    dump.cupRound = 0;
     dump.playedRounds = 0;
     dump.proposals = [];
     dump.phase = "window";
@@ -474,7 +522,7 @@ export class LeagueStore {
   private must(code: string): LeagueDump {
     const dump = this.leagues.get(code.trim().toUpperCase());
     if (!dump) throw new LeagueError("Não achei essa liga neste celular.");
-    return dump;
+    return hydrate(dump);
   }
 
   private freshCode(preferred?: string): string {

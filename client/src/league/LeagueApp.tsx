@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { coaches } from "../../../shared/data/coaches";
 import { formations } from "../../../shared/formations";
 import { legendById, legends } from "../../../shared/legends";
+import { wageAsk } from "../../../shared/league/career";
 import { BUDGET_OPTIONS, RESERVE_OPTIONS, SOLO_SIZES } from "../../../shared/league/config";
 import { coachName, playerName, rosterIds } from "../../../shared/league/clubs";
 import { decodeBackup } from "../../../shared/league/storage";
-import type { Club, ClubInput, LeagueOp, LeagueSettings } from "../../../shared/league/types";
+import type { Club, ClubInput, FacilityPart, LeagueOp, LeagueSettings, TrainingFocus } from "../../../shared/league/types";
 import { coachValue, playerValue, sellPrice } from "../../../shared/league/value";
 import { clubById, draftingCoach, ownedCoaches, ownedPlayers, rateClub, scorersOf, signingPrice, tableOf, turnClubId } from "../../../shared/league/view";
 import { searchPeople } from "../../../shared/search";
@@ -16,8 +17,24 @@ import { useLeague } from "./useLeague";
 
 const SWATCHES = ["#d90429", "#007a33", "#f4f7f2", "#0b4f9c", "#111111", "#e2231a", "#003da5", "#f2d024", "#6e2135", "#c47b3a"];
 
+const PORTE_COPY: Record<NonNullable<LeagueSettings["porte"]>, string> = {
+  modesto:
+    "Clube pequeno. Caixa operacional curto, estádio e CT no nível 1, elenco mais fraco. A diretoria aceita a parte de baixo e a torcida cobra menos. A reputação começa baixa: outro clube só chama se o trabalho aparecer.",
+  medio:
+    "Clube médio. Caixa e estrutura no meio do caminho, meta perto da metade da tabela. Errar a colocação derruba a confiança. Abaixo de um limite, a diretoria demite e sobra convite de clube menor.",
+  grande:
+    "Clube grande. Mais caixa operacional, estrutura no nível 3 e elenco forte, com menos dinheiro de transferência porque o time já veio montado. A diretoria cobra o G4. A reputação alta abre proposta de clube ainda maior.",
+};
+
+const PARTS: { id: FacilityPart; label: string }[] = [
+  { id: "stadium", label: "Estádio" },
+  { id: "training", label: "Centro de treino" },
+  { id: "youth", label: "Categorias de base" },
+  { id: "medical", label: "Departamento médico" },
+];
+
 type Intent = "friends" | "solo" | "link";
-type Pane = "clube" | "mercado" | "tabela" | "historico";
+type Pane = "clube" | "mercado" | "tabela" | "gestao" | "historico";
 
 export function LeagueApp({ intent, onExit }: { intent: Intent; onExit: () => void }) {
   const league = useLeague(true);
@@ -170,6 +187,7 @@ function Setup({
               </button>
             ))}
           </div>
+          <p className="fine">{PORTE_COPY[porte]}</p>
           <div className="chips">
             {SOLO_SIZES.map((size) => (
               <button key={size} className={clubs === size ? "chip on" : "chip"} onClick={() => setClubs(size)}>
@@ -426,16 +444,18 @@ function Hub({
         <p className="eyebrow">{dump.mode === "solo" ? (dump.division === 2 ? "Série B" : "Série A") : dump.name} · temporada {dump.season}</p>
         <h1>{mine.name}</h1>
         <p className="lede">
-          Caixa {mine.budget} · time {rating.team.toFixed(1)} · elenco {rating.squad.toFixed(1)}
+          Transferência {mine.budget} · caixa {mine.cash ?? 0} · time {rating.team.toFixed(1)}
           {open ? " · janela aberta" : " · temporada encerrada"}
         </p>
       </header>
-      <div className="seg four" role="tablist">
+      {dump.sacked ? <p className="hint">A diretoria encerrou o ciclo. Em Gestão há convite de outro clube.</p> : null}
+      <div className="seg five" role="tablist">
         {(
           [
             ["clube", "Clube"],
             ["mercado", "Mercado"],
             ["tabela", "Tabela"],
+            ["gestao", "Gestão"],
             ["historico", "Histórico"],
           ] as const
         ).map(([id, label]) => (
@@ -447,6 +467,7 @@ function Hub({
       {pane === "clube" ? <ClubPane dump={dump} mine={mine} busy={busy} open={open} go={go} /> : null}
       {pane === "mercado" ? <MarketPane dump={dump} mine={mine} busy={busy} open={open} go={go} /> : null}
       {pane === "tabela" ? <TablePane dump={dump} commissioner={commissioner} busy={busy} open={open} go={go} /> : null}
+      {pane === "gestao" ? <GestaoPane dump={dump} mine={mine} busy={busy} go={go} /> : null}
       {pane === "historico" ? <HistoryPane dump={dump} commissioner={commissioner} busy={busy} go={go} backup={backup} claim={claim} /> : null}
       <button className="btn ghost" onClick={onExit}>
         Fechar
@@ -481,6 +502,13 @@ function ClubPane({
           </button>
         ))}
       </div>
+      <div className="chips">
+        {(["defesa", "equilibrado", "ataque"] as const).map((item) => (
+          <button key={item} className={(mine.tactic ?? "equilibrado") === item ? "chip on" : "chip"} onClick={() => void go({ op: "tactic", mentality: item })}>
+            {item === "defesa" ? "Defensivo" : item === "ataque" ? "Ofensivo" : "Equilibrado"}
+          </button>
+        ))}
+      </div>
       <Pitch formationId={mine.formationId} slots={mine.slots} kit={kit} interactive selected={slot} showPeak onSelect={setSlot} onSwap={(from, to) => void go({ op: "swap", from, to })} />
       <h3>Banco</h3>
       <div className="chips">
@@ -494,6 +522,9 @@ function ClubPane({
         <button className="btn gold" disabled={busy} onClick={() => void go({ op: "bench", slot, reserveId: reserve })}>
           Colocar no time
         </button>
+      ) : null}
+      {selectedPlayer && mine.contracts?.[selectedPlayer] ? (
+        <ContractLine club={mine} playerId={selectedPlayer} busy={busy} go={go} />
       ) : null}
       {open && selectedPlayer ? (
         <button className="btn ghost" disabled={busy} onClick={() => void go({ op: "sell", playerId: selectedPlayer })}>
@@ -522,6 +553,11 @@ function MarketPane({
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<{ clubId: string; playerId: string } | null>(null);
   const [cash, setCash] = useState(0);
+  const [wage, setWage] = useState(1);
+  const [years, setYears] = useState(3);
+  const [bonus, setBonus] = useState(0);
+  const [sellOn, setSellOn] = useState(0);
+  const [loan, setLoan] = useState(false);
   const owned = useMemo(() => new Set(dump.clubs.flatMap((club) => rosterIds(club))), [dump]);
   const free = useMemo(() => {
     const pool = legends.filter((legend) => !owned.has(legend.id));
@@ -564,7 +600,11 @@ function MarketPane({
           <div key={proposal.id} className="card">
             <p>
               {from?.name} oferece {proposal.cash} por {proposal.playersIn.map(playerName).join(", ") || "uma troca"}.
+              {proposal.wage !== undefined ? ` Salário ${proposal.wage} por ${proposal.years ?? 3} anos.` : ""}
+              {proposal.loan ? " Empréstimo." : ""}
             </p>
+            {proposal.note ? <p className="hint">{proposal.note}</p> : null}
+            {proposal.talks ? <p className="fine">Rodada {proposal.talks} da negociação.</p> : null}
             <div className="split">
               <button className="btn gold" disabled={busy} onClick={() => void go({ op: "answer", proposalId: proposal.id, decision: "accept" })}>
                 Aceitar
@@ -572,6 +612,26 @@ function MarketPane({
               <button className="btn ghost" disabled={busy} onClick={() => void go({ op: "answer", proposalId: proposal.id, decision: "reject" })}>
                 Recusar
               </button>
+              {proposal.wage !== undefined || proposal.loan ? (
+                <button
+                  className="btn ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    void go({
+                      op: "answer",
+                      proposalId: proposal.id,
+                      decision: "counter",
+                      cash,
+                      wage,
+                      years,
+                      bonus,
+                      sellOn,
+                    })
+                  }
+                >
+                  Contrapor
+                </button>
+              ) : null}
             </div>
           </div>
         );
@@ -613,6 +673,46 @@ function MarketPane({
             onClick={() => void go({ op: "propose", toId: target.clubId, cash, playersOut: [], playersIn: [target.playerId] })}
           >
             Enviar proposta
+          </button>
+          <label className="field">
+            <span>Salário por rodada</span>
+            <input type="number" min={1} value={wage} onChange={(event) => setWage(Number(event.target.value))} />
+          </label>
+          <label className="field">
+            <span>Anos de contrato</span>
+            <input type="number" min={1} max={5} value={years} onChange={(event) => setYears(Number(event.target.value))} />
+          </label>
+          <label className="field">
+            <span>Bônus por gol</span>
+            <input type="number" min={0} value={bonus} onChange={(event) => setBonus(Number(event.target.value))} />
+          </label>
+          <label className="field">
+            <span>% de revenda</span>
+            <input type="number" min={0} max={30} value={sellOn} onChange={(event) => setSellOn(Number(event.target.value))} />
+          </label>
+          <button type="button" className={loan ? "chip on" : "chip"} onClick={() => setLoan((value) => !value)}>
+            {loan ? "Empréstimo" : "Contrato definitivo"}
+          </button>
+          <p className="fine">O agente pede cerca de {wageAsk(target.playerId, mine.reputation)} de salário. A banca responde com o caixa e a necessidade do elenco.</p>
+          <button
+            className="btn ghost"
+            disabled={busy || cash > mine.budget}
+            onClick={() =>
+              void go({
+                op: "propose",
+                toId: target.clubId,
+                cash,
+                playersOut: [],
+                playersIn: [target.playerId],
+                wage,
+                years,
+                bonus,
+                sellOn,
+                loan,
+              })
+            }
+          >
+            Levar à mesa
           </button>
         </div>
       ) : null}
@@ -672,6 +772,15 @@ function TablePane({
         ))}
       </ul>
       {dump.notes[0] ? <p className="hint">{dump.notes[0].text}</p> : null}
+      <h3>Lances</h3>
+      <ul className="fine-list">
+        {dump.fixtures
+          .filter((fixture) => fixture.round === dump.playedRounds && fixture.events?.length)
+          .flatMap((fixture) => fixture.events ?? [])
+          .map((event, index) => (
+            <li key={`${event}-${index}`}>{event}</li>
+          ))}
+      </ul>
       {commissioner && open ? (
         <div className="split">
           <button className="btn gold" disabled={busy} onClick={() => void go({ op: "play", count: 1 })}>
@@ -747,6 +856,119 @@ function HistoryPane({
       >
         Assumir a comissão neste celular
       </button>
+    </section>
+  );
+}
+
+function ContractLine({
+  club,
+  playerId,
+  busy,
+  go,
+}: {
+  club: Club;
+  playerId: string;
+  busy: boolean;
+  go: (op: LeagueOp) => Promise<void>;
+}) {
+  const contract = club.contracts?.[playerId];
+  if (!contract) return null;
+  const ask = wageAsk(playerId, club.reputation);
+  const status = contract.out > 0 ? `Fora por ${contract.out} rodada(s).` : `Forma ${contract.form} · moral ${contract.morale} · fôlego ${contract.fitness}.`;
+  return (
+    <div className="card">
+      <p>
+        {playerName(playerId)} · {contract.age} anos · salário {contract.wage} · {contract.years} ano(s) de contrato.
+        {contract.loanFrom ? " Emprestado." : ""} {status}
+      </p>
+      <button className="btn ghost" disabled={busy} onClick={() => void go({ op: "renew", playerId, wage: Math.max(contract.wage, ask), years: Math.min(5, Math.max(contract.years, 2)) })}>
+        Renovar por {Math.max(contract.wage, ask)}
+      </button>
+    </div>
+  );
+}
+
+function GestaoPane({
+  dump,
+  mine,
+  busy,
+  go,
+}: {
+  dump: NonNullable<ReturnType<typeof useLeague>["dump"]>;
+  mine: Club;
+  busy: boolean;
+  go: (op: LeagueOp) => Promise<void>;
+}) {
+  const wages = Object.values(mine.contracts ?? {}).reduce((sum, contract) => sum + contract.wage, 0);
+  const facilities = mine.facilities ?? { stadium: 1, training: 1, youth: 1, medical: 1 };
+  const board = mine.board;
+  return (
+    <section className="card">
+      <h2>Finanças</h2>
+      <p>Caixa operacional {mine.cash ?? 0}. Transferência {mine.budget}. Folha {wages} por rodada.</p>
+      <p className="fine">A bilheteria entra em casa, conforme o estádio. O patrocínio segue a reputação. A premiação da tabela vai para o caixa de transferência. Obra, olheiro e salário saem do caixa operacional.</p>
+      <h2>Estrutura</h2>
+      {PARTS.map((part) => {
+        const level = facilities[part.id];
+        const cost = level * 36;
+        return (
+          <div key={part.id} className="split">
+            <p>
+              {part.label} · nível {level}
+            </p>
+            <button className="btn ghost" disabled={busy || level >= 5} onClick={() => void go({ op: "upgrade", part: part.id })}>
+              {level >= 5 ? "No topo" : `Melhorar · ${cost}`}
+            </button>
+          </div>
+        );
+      })}
+      <h2>Treino</h2>
+      <div className="chips">
+        {(["fisico", "tatico", "descanso"] as const satisfies readonly TrainingFocus[]).map((item) => (
+          <button key={item} className={(mine.focus ?? "tatico") === item ? "chip on" : "chip"} onClick={() => void go({ op: "train", focus: item })}>
+            {item === "fisico" ? "Físico" : item === "tatico" ? "Tático" : "Descanso"}
+          </button>
+        ))}
+      </div>
+      <h2>Diretoria</h2>
+      <p className="fine">
+        Meta: {board?.target ?? "—"}º lugar. Confiança {board?.confidence ?? "—"}. Reputação {board?.job ?? "—"}.
+        {dump.mode === "solo" ? " Se a confiança cair demais, a diretoria demite e outro clube chama." : " Entre amigos a diretoria cobra, sem tirar ninguém da liga."}
+      </p>
+      {(dump.offers ?? []).map((offer) => (
+        <button key={offer.clubId} className="btn gold" disabled={busy} onClick={() => void go({ op: "job", clubId: offer.clubId })}>
+          {offer.text}
+        </button>
+      ))}
+      <h2>Base e olheiro</h2>
+      <button className="btn ghost" disabled={busy} onClick={() => void go({ op: "scout" })}>
+        Mandar olheiro · 6
+      </button>
+      <div className="chips">
+        {(mine.youth ?? []).map((youth) => (
+          <button key={youth.id} className="chip" disabled={busy} onClick={() => void go({ op: "promote", playerId: youth.id })}>
+            {playerName(youth.id)} · potencial {youth.potential}
+          </button>
+        ))}
+      </div>
+      <h2>Mensagens</h2>
+      <ul className="fine-list">
+        {(mine.mail ?? []).map((mail) => (
+          <li key={mail.id}>{mail.text}</li>
+        ))}
+      </ul>
+      {(dump.seasons ?? []).length ? (
+        <>
+          <h2>Temporadas</h2>
+          <ul className="fine-list">
+            {dump.seasons?.map((season) => (
+              <li key={season.season}>
+                Temporada {season.season}: {season.place}º · campeão {season.champion}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }

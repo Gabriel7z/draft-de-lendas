@@ -39,6 +39,70 @@ export interface Club {
   reserves: string[];
   /** 5 cobra caro numa proposta, 1 aceita mais fácil. */
   reputation: number;
+  /** Caixa operacional: folha, bilheteria, patrocínio e obras. O `budget` continua sendo o de transferência. */
+  cash?: number;
+  contracts?: Record<string, Contract>;
+  facilities?: Facilities;
+  board?: Board;
+  mail?: Mail[];
+  youth?: Youth[];
+  tactic?: Mentality;
+  focus?: TrainingFocus;
+}
+
+export type Mentality = "defesa" | "equilibrado" | "ataque";
+export type TrainingFocus = "fisico" | "tatico" | "descanso";
+export type FacilityPart = "stadium" | "training" | "youth" | "medical";
+
+export interface Contract {
+  wage: number;
+  years: number;
+  bonus: number;
+  sellOn: number;
+  morale: number;
+  form: number;
+  fitness: number;
+  /** Rodadas fora: lesão ou suspensão. */
+  out: number;
+  age: number;
+  loanFrom?: string;
+  sellOnClub?: string;
+}
+
+export interface Facilities {
+  stadium: number;
+  training: number;
+  youth: number;
+  medical: number;
+}
+
+export interface Board {
+  /** Colocação máxima exigida. 1 é o título. */
+  target: number;
+  confidence: number;
+  /** Reputação do diretor, de 1 a 99. Abre proposta de outro clube. */
+  job: number;
+}
+
+export interface Mail {
+  id: string;
+  text: string;
+}
+
+export interface Youth {
+  id: string;
+  potential: number;
+}
+
+export interface SeasonRecord {
+  season: number;
+  champion: string;
+  place: number;
+}
+
+export interface JobOffer {
+  clubId: string;
+  text: string;
 }
 
 export type ProposalStatus = "pending" | "accepted" | "rejected" | "countered";
@@ -56,6 +120,14 @@ export interface Proposal {
   status: ProposalStatus;
   /** Quem precisa aceitar, recusar ou contrapor. */
   waitingOn: string;
+  /** Salário por rodada. Sem isso, a proposta antiga fecha só no valor. */
+  wage?: number;
+  years?: number;
+  bonus?: number;
+  sellOn?: number;
+  loan?: boolean;
+  talks?: number;
+  note?: string;
 }
 
 export interface Deal {
@@ -77,6 +149,7 @@ export interface Fixture {
   homeGoals: number | null;
   awayGoals: number | null;
   scorers: ScorerEvent[];
+  events?: string[];
 }
 
 export interface RoundNote {
@@ -86,7 +159,7 @@ export interface RoundNote {
 
 /** Foto completa da liga. Dá para guardar, exportar e, no futuro, mandar a um banco. */
 export interface LeagueDump {
-  version: 1;
+  version: 1 | 2;
   code: string;
   name: string;
   mode: LeagueMode;
@@ -106,6 +179,11 @@ export interface LeagueDump {
   createdAt: number;
   generation: number;
   seq: number;
+  cup?: Fixture[];
+  cupRound?: number;
+  seasons?: SeasonRecord[];
+  offers?: JobOffer[];
+  sacked?: boolean;
 }
 
 export type LeagueOp =
@@ -119,8 +197,15 @@ export type LeagueOp =
   | { op: "bench"; slot: number; reserveId: string }
   | { op: "buy"; playerId: string }
   | { op: "sell"; playerId: string }
-  | { op: "propose"; toId: string; cash: number; playersOut: string[]; playersIn: string[] }
-  | { op: "answer"; proposalId: string; decision: "accept" | "reject" | "counter"; cash?: number }
+  | { op: "propose"; toId: string; cash: number; playersOut: string[]; playersIn: string[]; wage?: number; years?: number; bonus?: number; sellOn?: number; loan?: boolean }
+  | { op: "answer"; proposalId: string; decision: "accept" | "reject" | "counter"; cash?: number; wage?: number; years?: number; bonus?: number; sellOn?: number }
+  | { op: "renew"; playerId: string; wage: number; years: number }
+  | { op: "upgrade"; part: FacilityPart }
+  | { op: "tactic"; mentality: Mentality }
+  | { op: "train"; focus: TrainingFocus }
+  | { op: "scout" }
+  | { op: "promote"; playerId: string }
+  | { op: "job"; clubId: string }
   | { op: "play"; count?: number }
   | { op: "newSeason" }
   | { op: "transfer"; playerId: string }

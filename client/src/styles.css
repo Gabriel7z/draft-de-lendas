@@ -318,6 +318,11 @@ th { color: var(--muted); font-weight: 600; }
 .list { display: grid; gap: 6px; margin-top: 8px; }
 .seg.four { grid-template-columns: repeat(4, 1fr); }
 .seg.four button { font-size: 0.78rem; padding: 0 4px; }
+.seg.five { grid-template-columns: repeat(3, 1fr); }
+.seg.five button { font-size: 0.78rem; padding: 0 4px; }
+@media (min-width: 520px) {
+  .seg.five { grid-template-columns: repeat(5, 1fr); }
+}
 .crest {
   width: 46px;
   height: 52px;

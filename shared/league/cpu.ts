@@ -4,6 +4,7 @@ import { legendById } from "../legends";
 import type { Pos } from "../types";
 import { squadCap } from "./config";
 import { nextRoundNumber, ownedPlayers } from "./view";
+import { bargain } from "./career";
 import { buyFreeAgent, demandRatio, executeProposal, nextId, sellClubPlayer, starsOf } from "./market";
 import { playerValue } from "./value";
 import { arrange, rosterCount, rosterIds } from "./clubs";
@@ -50,6 +51,10 @@ export function considerProposal(dump: LeagueDump, proposal: Proposal): "accept"
 }
 
 export function resolveCpuProposal(dump: LeagueDump, proposal: Proposal) {
+  if (proposal.wage !== undefined || proposal.loan) {
+    bargain(dump, proposal);
+    return;
+  }
   const decision = considerProposal(dump, proposal);
   if (decision === "accept") {
     executeProposal(dump, proposal);

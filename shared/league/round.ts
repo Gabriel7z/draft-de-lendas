@@ -5,6 +5,7 @@ import { hashSeed, mulberry32, playMatch } from "../simulate";
 import { ratingConfig } from "../config";
 import { PRIZE_DRAW, PRIZE_LOSS, PRIZE_WIN } from "./config";
 import { coachName, playerName } from "./clubs";
+import { adjustedRating } from "./career";
 import { rateClub } from "./view";
 import type { Club, Fixture, LeagueDump, ScorerEvent } from "./types";
 
@@ -52,8 +53,8 @@ export function playRoundFixtures(dump: LeagueDump, round: number): Fixture[] {
     const home = club.get(fixture.homeId);
     const away = club.get(fixture.awayId);
     if (!home || !away) continue;
-    const homeRating = rateClub(home);
-    const awayRating = rateClub(away);
+    const homeRating = adjustedRating(home);
+    const awayRating = adjustedRating(away);
     const homeCoach = home.coachId ? (coachById.get(home.coachId)?.peak ?? ratingConfig.coachBaseline) : ratingConfig.coachBaseline;
     const awayCoach = away.coachId ? (coachById.get(away.coachId)?.peak ?? ratingConfig.coachBaseline) : ratingConfig.coachBaseline;
     const seed = [
@@ -88,7 +89,8 @@ export function narrateRound(dump: LeagueDump, round: number, played: Fixture[])
     const away = name.get(fixture.awayId) ?? "Visitante";
     const verb = fixture.homeGoals === fixture.awayGoals ? "empatou com" : (fixture.homeGoals ?? 0) > (fixture.awayGoals ?? 0) ? "venceu" : "perdeu para";
     const scorer = fixture.scorers[0] ? ` ${playerName(fixture.scorers[0].playerId)} marcou.` : "";
-    return `${home} ${fixture.homeGoals} a ${fixture.awayGoals} ${away}: ${home} ${verb} ${away}.${scorer}`;
+    const lance = fixture.events?.[0] ? ` ${fixture.events[0]}` : "";
+    return `${home} ${fixture.homeGoals} a ${fixture.awayGoals} ${away}: ${home} ${verb} ${away}.${scorer}${lance}`;
   });
   const table = [...dump.clubs].map((club) => club.name);
   const leaderId = leaderOf(dump);

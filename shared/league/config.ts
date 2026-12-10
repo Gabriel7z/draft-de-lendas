@@ -1,6 +1,6 @@
 import type { LeagueSettings } from "./types";
 
-export const LEAGUE_VERSION = 1 as const;
+export const LEAGUE_VERSION = 2 as const;
 
 export const BUDGET_OPTIONS = [520, 720, 980] as const;
 export const RESERVE_OPTIONS = [0, 3, 4, 6] as const;
