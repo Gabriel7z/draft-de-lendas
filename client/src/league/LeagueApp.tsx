@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { coaches } from "../../../shared/data/coaches";
 import { formations } from "../../../shared/formations";
 import { legendById, legends } from "../../../shared/legends";
@@ -29,8 +29,8 @@ const PORTE_COPY: Record<NonNullable<LeagueSettings["porte"]>, string> = {
 const PARTS: { id: FacilityPart; label: string }[] = [
   { id: "stadium", label: "Estádio" },
   { id: "training", label: "Centro de treino" },
-  { id: "youth", label: "Categorias de base" },
-  { id: "medical", label: "Departamento médico" },
+  { id: "youth", label: "Base" },
+  { id: "medical", label: "Médico" },
 ];
 
 type Intent = "friends" | "solo" | "link";
@@ -171,9 +171,12 @@ function Setup({
           <input value={short || sigla(name)} maxLength={3} onChange={(event) => setShort(event.target.value.toUpperCase())} />
         </label>
         <p className="fine">Cores da camisa. O escudo é só a sigla, sem logo.</p>
-        <Swatches value={primary} onPick={setPrimary} label="Cor principal" />
-        <Swatches value={secondary} onPick={setSecondary} label="Cor da letra" />
-        <Crest name={club.short || "FC"} primary={primary} secondary={secondary} />
+        <Swatches value={primary} onPick={setPrimary} label="Cor da camisa" />
+        <Swatches value={secondary} onPick={setSecondary} label="Cor da faixa" />
+        <div className="kit-preview">
+          <Crest name={club.short || "FC"} primary={primary} secondary={secondary} hero />
+          <p className="fine">{club.name || "Seu clube"} · {club.short || "FC"}</p>
+        </div>
       </section>
 
       {mode === "solo" ? (
@@ -438,16 +441,33 @@ function Hub({
 }) {
   const rating = rateClub(mine);
   const open = dump.phase === "window";
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pane]);
   return (
     <main className="screen league-hub">
-      <header className="brand">
-        <p className="eyebrow">{dump.mode === "solo" ? (dump.division === 2 ? "Série B" : "Série A") : dump.name} · temporada {dump.season}</p>
-        <h1>{mine.name}</h1>
-        <p className="lede">
-          Transferência {mine.budget} · caixa {mine.cash ?? 0} · time {rating.team.toFixed(1)}
-          {open ? " · janela aberta" : " · temporada encerrada"}
-        </p>
+      <header className="clubhead">
+        <Crest name={mine.short} primary={mine.primary} secondary={mine.secondary} hero />
+        <div>
+          <p className="eyebrow">{dump.mode === "solo" ? (dump.division === 2 ? "Série B" : "Série A") : dump.name} · temporada {dump.season}</p>
+          <h1>{mine.name}</h1>
+          <p className="status">{open ? "Janela aberta" : "Temporada encerrada"}</p>
+        </div>
       </header>
+      <div className="meters">
+        <div className="meter">
+          <b>{mine.budget}</b>
+          <span>Transferência</span>
+        </div>
+        <div className="meter">
+          <b>{mine.cash ?? 0}</b>
+          <span>Caixa</span>
+        </div>
+        <div className="meter">
+          <b>{rating.team.toFixed(1)}</b>
+          <span>Time</span>
+        </div>
+      </div>
       {dump.sacked ? <p className="hint">A diretoria encerrou o ciclo. Em Gestão há convite de outro clube.</p> : null}
       <div className="seg five" role="tablist">
         {(
@@ -785,7 +805,7 @@ function TablePane({
           </li>
         ))}
       </ul>
-      {dump.notes[0] ? <p className="hint">{dump.notes[0].text}</p> : null}
+      {dump.notes[0] ? <p className="narration">{dump.notes[0].text}</p> : null}
       <h3>Lances</h3>
       <ul className="fine-list">
         {dump.fixtures
@@ -917,19 +937,42 @@ function GestaoPane({
   const facilities = mine.facilities ?? { stadium: 1, training: 1, youth: 1, medical: 1 };
   const board = mine.board;
   return (
+    <>
     <section className="card">
       <h2>Finanças</h2>
-      <p>Caixa operacional {mine.cash ?? 0}. Transferência {mine.budget}. Folha {wages} por rodada.</p>
-      <p className="fine">A bilheteria entra em casa, conforme o estádio. O patrocínio segue a reputação. A premiação da tabela vai para o caixa de transferência. Obra, olheiro e salário saem do caixa operacional.</p>
+      <div className="meters">
+        <div className="meter">
+          <b>{mine.cash ?? 0}</b>
+          <span>Caixa</span>
+        </div>
+        <div className="meter">
+          <b>{mine.budget}</b>
+          <span>Transferência</span>
+        </div>
+        <div className="meter">
+          <b>{wages}</b>
+          <span>Folha</span>
+        </div>
+      </div>
+      <p className="fine">Bilheteria em casa, conforme o estádio. Patrocínio segue a reputação. Premiação entra na transferência. Obra, olheiro e salário saem do caixa.</p>
+    </section>
+    <section className="card">
       <h2>Estrutura</h2>
       {PARTS.map((part) => {
         const level = facilities[part.id];
         const cost = level * 36;
         return (
-          <div key={part.id} className="split">
-            <p>
-              {part.label} · nível {level}
-            </p>
+          <div key={part.id} className="plant">
+            <div>
+              <p>
+                {part.label} · nível {level}
+              </p>
+              <div className="pips" aria-hidden>
+                {[1, 2, 3, 4, 5].map((step) => (
+                  <i key={step} className={step <= level ? "on" : ""} />
+                ))}
+              </div>
+            </div>
             <button className="btn ghost" disabled={busy || level >= 5} onClick={() => void go({ op: "upgrade", part: part.id })}>
               {level >= 5 ? "No topo" : `Melhorar · ${cost}`}
             </button>
@@ -944,10 +987,28 @@ function GestaoPane({
           </button>
         ))}
       </div>
+    </section>
+    <section className="card">
       <h2>Diretoria</h2>
+      <div className="meters">
+        <div className="meter">
+          <b>{board?.target ?? "—"}º</b>
+          <span>Meta</span>
+        </div>
+        <div className="meter">
+          <b>{board?.confidence ?? "—"}</b>
+          <span>Confiança</span>
+        </div>
+        <div className="meter">
+          <b>{board?.job ?? "—"}</b>
+          <span>Reputação</span>
+        </div>
+      </div>
+      <div className="bar" aria-hidden>
+        <span style={{ width: `${board?.confidence ?? 0}%` }} />
+      </div>
       <p className="fine">
-        Meta: {board?.target ?? "—"}º lugar. Confiança {board?.confidence ?? "—"}. Reputação {board?.job ?? "—"}.
-        {dump.mode === "solo" ? " Se a confiança cair demais, a diretoria demite e outro clube chama." : " Entre amigos a diretoria cobra, sem tirar ninguém da liga."}
+        {dump.mode === "solo" ? "Se a confiança cair demais, a diretoria demite e outro clube chama." : "Entre amigos a diretoria cobra, sem tirar ninguém da liga."}
       </p>
       {(dump.offers ?? []).map((offer) => (
         <button key={offer.clubId} className="btn gold" disabled={busy} onClick={() => void go({ op: "job", clubId: offer.clubId })}>
@@ -984,6 +1045,7 @@ function GestaoPane({
         </>
       ) : null}
     </section>
+    </>
   );
 }
 
@@ -1031,17 +1093,20 @@ function ClaimPicker({ text, value, onChange }: { text: string; value: string; o
 
 function Swatches({ value, onPick, label }: { value: string; onPick: (hex: string) => void; label: string }) {
   return (
-    <div className="chips" aria-label={label}>
-      {SWATCHES.map((hex) => (
-        <button key={label + hex} className={value === hex ? "swatch on" : "swatch"} style={{ background: hex }} aria-label={hex} onClick={() => onPick(hex)} />
-      ))}
+    <div className="swatch-row">
+      <span>{label}</span>
+      <div className="chips" aria-label={label}>
+        {SWATCHES.map((hex) => (
+          <button key={label + hex} className={value === hex ? "swatch on" : "swatch"} style={{ background: hex }} aria-label={hex} onClick={() => onPick(hex)} />
+        ))}
+      </div>
     </div>
   );
 }
 
-function Crest({ name, primary, secondary }: { name: string; primary: string; secondary: string }) {
+function Crest({ name, primary, secondary, hero }: { name: string; primary: string; secondary: string; hero?: boolean }) {
   return (
-    <span className="crest" style={{ background: primary, color: inkOf(primary), borderColor: secondary }} aria-hidden>
+    <span className={hero ? "crest hero" : "crest"} style={{ background: primary, color: inkOf(primary), borderColor: secondary }} aria-hidden>
       {name.slice(0, 3)}
     </span>
   );
