@@ -315,6 +315,26 @@ th { color: var(--muted); font-weight: 600; }
   background: linear-gradient(transparent, #07140e 28%);
 }
 
+.list { display: grid; gap: 6px; margin-top: 8px; }
+.seg.four { grid-template-columns: repeat(4, 1fr); }
+.seg.four button { font-size: 0.78rem; padding: 0 4px; }
+.crest {
+  width: 46px;
+  height: 52px;
+  border-radius: 8px 8px 16px 16px;
+  border: 3px solid;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  flex: none;
+}
+.club-row { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
+.swatch { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+.swatch.on { border-color: var(--gold); }
+textarea.search { min-height: 96px; padding: 12px 14px; resize: vertical; }
+.league-hub { padding-bottom: 28px; }
+
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }

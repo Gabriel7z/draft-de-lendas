@@ -5,7 +5,7 @@ import { legends } from "../../../shared/legends";
 import { extractToken } from "../links";
 import { codeFromLocation, type Game } from "../useGame";
 
-export function Home({ game }: { game: Game }) {
+export function Home({ game, onLeague }: { game: Game; onLeague?: (mode: "friends" | "solo") => void }) {
   const [nick, setNick] = useState(() => {
     try {
       return (JSON.parse(localStorage.getItem("draft-lendas-session") ?? "{}") as { nick?: string }).nick ?? "";
@@ -15,6 +15,7 @@ export function Home({ game }: { game: Game }) {
   });
   const [code, setCode] = useState(codeFromLocation);
   const [pending, setPending] = useState<"create" | "join" | "watch" | null>(null);
+  const [mode, setMode] = useState<"draft" | "liga">("draft");
 
   async function run(kind: "create" | "join" | "watch") {
     setPending(kind);
@@ -38,6 +39,30 @@ export function Home({ game }: { game: Game }) {
         <p className="lede">Monta o time dos sonhos no auge de cada um. No fim, o comentarista diz quem entende de bola.</p>
       </header>
 
+      <div className="seg" role="tablist">
+        <button type="button" aria-pressed={mode === "draft"} onClick={() => setMode("draft")}>
+          Draft rápido
+        </button>
+        <button type="button" aria-pressed={mode === "liga"} onClick={() => setMode("liga")}>
+          Liga
+        </button>
+      </div>
+
+      {mode === "liga" ? (
+        <section className="card">
+          <h2>Duas ligas</h2>
+          <p className="fine">Com amigos, cada um cria um clube e o comissário guarda a temporada no celular. Sozinho, você enfrenta clubes da CPU com nomes inventados e as cores de camisa do Brasileirão. Os jogadores são as lendas de verdade.</p>
+          <button className="btn gold" onClick={() => onLeague?.("friends")}>
+            Liga com amigos
+          </button>
+          <button className="btn ghost" onClick={() => onLeague?.("solo")}>
+            Liga solo
+          </button>
+        </section>
+      ) : null}
+
+      {mode === "draft" ? (
+      <>
       <section className="card">
         <label className="field">
           <span>Apelido</span>
@@ -79,6 +104,8 @@ export function Home({ game }: { game: Game }) {
           </button>
         </div>
       </section>
+      </>
+      ) : null}
 
       <p className="fine">
         {legends.length} lendas e {coaches.length} técnicos no banco. Sem conta. De 2 a 8 pessoas. Quem cria a sala segura a mesa no próprio celular: manda o link e, se a tela fechar, abre de novo que a partida reconhece.

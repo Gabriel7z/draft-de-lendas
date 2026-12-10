@@ -81,6 +81,18 @@ Quem roda o servidor Node (`npm run dev` ou `npm run build:server && npm start`)
 
 Os gols do campo neutro saem de um sorteio com semente. A semente usa a sala e os elencos, então todo mundo vê o mesmo placar. O vencedor do ranking é quem tem a maior nota de time. Se o campeão do turno simulado for outro, o comentarista avisa.
 
+## Modo liga
+
+Na tela inicial, a aba **Liga** abre duas formas de jogar. O draft rápido continua no outro botão.
+
+**Liga com amigos.** Cada pessoa cria um clube: nome, sigla e duas cores. O escudo é só a sigla, sem logo. O comissário, quem criou, escolhe o caixa (520, 720 ou 980), o tamanho do elenco e se a temporada é turno único ou ida e volta. De 2 a 8 clubes. O draft gasta o caixa. Depois abre a janela: dá para vender ao mercado com deságio, contratar quem está livre e mandar proposta a outro clube, que aceita ou recusa. O comissário joga a rodada. A tabela, a artilharia e o texto da rodada aparecem para todo mundo. A premiação entra no caixa.
+
+A liga fica no celular do comissário e chega nos outros pelo mesmo caminho direto do draft, pelo link `#l/`. Cada celular guarda uma cópia para olhar o clube se a conexão cair. Uma ação feita sem o comissário fica pendente até ele confirmar. **Copiar backup** ou **Baixar arquivo** guarda a temporada. Noutro aparelho, cola o backup e usa **Assumir a comissão neste celular**, ou o comissário passa a comissão para outro clube ainda na liga.
+
+**Liga solo.** Você dirige um clube contra a CPU, no estilo do Brasileirão: 10, 16 ou 20 clubes, turno único ou ida e volta (20 clubes em ida e volta são 38 rodadas). O porte (modesto, médio ou grande) muda o peso do seu elenco e o caixa. Os rivais têm nomes inventados e as cores de camisa dos clubes da Série A. Não há escudo, mascote nem nome oficial. Os jogadores são as lendas de verdade, com as notas que já estão no jogo. A banca também compra, vende e responde proposta. No fim da temporada dá para seguir: quem cai pode ir para a Série B, e a seguinte abre com o mesmo elenco. Tudo fica neste celular, com o mesmo backup.
+
+Nada de clube, cor, jogador ou nota é buscado numa API. Está escrito no repositório.
+
 ## Onde o jogo está no ar
 
 O site público é o GitHub Pages: [https://gabriel7z.github.io/draft-de-lendas/](https://gabriel7z.github.io/draft-de-lendas/). Cada push na `main` gera o site de novo, pelo workflow `.github/workflows/pages.yml`.
