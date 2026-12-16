@@ -188,7 +188,10 @@ function seal(dump: LeagueDump, from: Club, to: Club, proposal: Proposal) {
     next.bonus = proposal.bonus ?? 0;
     next.sellOn = proposal.sellOn ?? 0;
     if (next.sellOn > 0) next.sellOnClub = to.id;
-    if (proposal.loan) next.loanFrom = to.id;
+    if (proposal.loan) {
+      next.loanFrom = to.id;
+      if (proposal.buyOption && proposal.buyOption > 0) next.buyOption = Math.round(proposal.buyOption);
+    }
     if (previous?.sellOnClub && previous.sellOn > 0 && !proposal.loan) {
       const owner = dump.clubs.find((club) => club.id === previous.sellOnClub);
       const owed = Math.round((proposal.cash * previous.sellOn) / 100);
@@ -292,8 +295,11 @@ export function adjustedRating(club: Club): TeamRating {
     .filter((contract) => contract.out <= 0);
   const form = active.length ? active.reduce((sum, contract) => sum + contract.form, 0) / active.length : 80;
   const tilt = club.tactic === "ataque" ? 1.1 : club.tactic === "defesa" ? -1.1 : 0;
-  const bump = (form - 80) / 40 + tilt;
-  return { ...rating, team: Math.max(1, Math.min(100, rating.team + bump)) };
+  const lead = club.captain && slots.includes(club.captain) ? 0.3 : 0;
+  const assistant = club.staff?.assistant ? 0.4 : 0;
+  const bump = (form - 80) / 40 + tilt + lead + assistant;
+  const gk = club.staff?.gk ? Math.min(100, rating.gk + 1.5) : rating.gk;
+  return { ...rating, gk, team: Math.max(1, Math.min(100, rating.team + bump)) };
 }
 
 export function settleMatchday(dump: LeagueDump, played: Fixture[], economy = true) {
@@ -352,7 +358,7 @@ export function settleMatchday(dump: LeagueDump, played: Fixture[], economy = tr
         if (focus === "descanso") contract.fitness = Math.min(99, contract.fitness + 8);
         else if (focus === "fisico") contract.fitness = Math.min(99, contract.fitness + 3);
         else if (focus === "tatico") contract.form = Math.min(99, contract.form + 3);
-        else contract.fitness = Math.max(50, contract.fitness - 2);
+        else contract.fitness = Math.max(50, contract.fitness - (club.staff?.fitness ? 1 : 2));
         const training = club.facilities?.training ?? 1;
         if (contract.age < 28) contract.form = Math.min(99, contract.form + training * 0.15);
         if (contract.age > 33) contract.form = Math.max(55, contract.form - 0.4);
@@ -409,11 +415,67 @@ export function advanceCup(dump: LeagueDump): string {
   return `Copa: ${home} ${sample.homeGoals} a ${sample.awayGoals} ${away}.`;
 }
 
+const STAFF_COST = { assistant: 18, fitness: 14, gk: 12 } as const;
+const STAFF_NAME = { assistant: "auxiliar técnico", fitness: "preparador físico", gk: "treinador de goleiros" } as const;
+
+export function hireStaff(dump: LeagueDump, club: Club, role: keyof typeof STAFF_COST) {
+  club.staff = club.staff ?? {};
+  if (club.staff[role]) throw new LeagueError(`O ${STAFF_NAME[role]} já está contratado.`);
+  const cost = STAFF_COST[role];
+  if ((club.cash ?? 0) < cost) throw new LeagueError("O caixa operacional não cobre a comissão técnica.");
+  club.cash = (club.cash ?? 0) - cost;
+  club.staff[role] = true;
+  post(club, dump, `${club.name} contratou um ${STAFF_NAME[role]} por ${cost}.`);
+}
+
+export function setRoles(club: Club, captain: string, penalty: string, freekick: string) {
+  const owned = new Set(rosterIds(club));
+  for (const id of [captain, penalty, freekick]) {
+    if (!owned.has(id)) throw new LeagueError("Esse nome não está no elenco.");
+  }
+  club.captain = captain;
+  club.penaltyTaker = penalty;
+  club.freeKickTaker = freekick;
+}
+
+export function registerDrill(dump: LeagueDump, club: Club, scored: boolean) {
+  if (club.drillRound === dump.playedRounds) throw new LeagueError("A cobrança desta rodada já foi.");
+  club.drillRound = dump.playedRounds;
+  const taker = club.penaltyTaker && rosterIds(club).includes(club.penaltyTaker) ? club.penaltyTaker : rosterIds(club)[0];
+  const contract = taker ? club.contracts?.[taker] : undefined;
+  if (scored && contract) {
+    contract.form = Math.min(99, contract.form + 2);
+    contract.morale = Math.min(99, contract.morale + 1);
+  }
+  post(club, dump, scored && taker ? `Treino de cobrança: ${playerName(taker)} acertou o canto.` : "Treino de cobrança: a bola não entrou.");
+}
+
+export function exerciseOption(dump: LeagueDump, club: Club, playerId: string) {
+  const contract = club.contracts?.[playerId];
+  if (!contract?.loanFrom || !contract.buyOption) throw new LeagueError("Esse jogador não tem opção de compra.");
+  if (club.budget < contract.buyOption) throw new LeagueError("O caixa de transferência não cobre a opção.");
+  const price = contract.buyOption;
+  const owner = dump.clubs.find((item) => item.id === contract.loanFrom);
+  club.budget -= price;
+  if (owner) owner.budget += price;
+  delete contract.loanFrom;
+  delete contract.buyOption;
+  remember(dump, "compra", `${club.name} exerceu a opção e ficou com ${playerName(playerId)} por ${price}.`);
+  post(club, dump, `${playerName(playerId)} assinou em definitivo por ${price}.`);
+}
+
 export function returnLoans(dump: LeagueDump) {
   for (const club of dump.clubs) {
     for (const id of [...rosterIds(club)]) {
       const contract = club.contracts?.[id];
       if (!contract?.loanFrom) continue;
+      if (club.controller === "cpu" && contract.buyOption && club.budget >= contract.buyOption && hashSeed(`${dump.code}|opcao|${id}`) % 3 !== 0) {
+        exerciseOption(dump, club, id);
+        continue;
+      }
+      if (club.controller === "human" && contract.buyOption) {
+        post(club, dump, `A opção de ${playerName(id)} por ${contract.buyOption} não foi exercida. Ele volta ao clube de origem.`);
+      }
       const owner = dump.clubs.find((item) => item.id === contract.loanFrom);
       if (!owner) {
         delete contract.loanFrom;

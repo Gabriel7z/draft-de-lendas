@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { coaches } from "../../../shared/data/coaches";
 import { formations } from "../../../shared/formations";
 import { legendById, legends } from "../../../shared/legends";
@@ -7,9 +7,9 @@ import { groupRows } from "../../../shared/league/cups";
 import { BUDGET_OPTIONS, RESERVE_OPTIONS, SOLO_SIZES, WINDOW_OPTIONS } from "../../../shared/league/config";
 import { coachName, playerName, rosterIds } from "../../../shared/league/clubs";
 import { decodeBackup } from "../../../shared/league/storage";
-import type { Club, ClubInput, FacilityPart, LeagueOp, LeagueSettings, TrainingFocus } from "../../../shared/league/types";
+import type { Club, ClubInput, FacilityPart, LeagueOp, LeagueSettings, StaffRole, TrainingFocus } from "../../../shared/league/types";
 import { coachValue, playerValue, sellPrice } from "../../../shared/league/value";
-import { clubById, draftingCoach, ownedCoaches, ownedPlayers, rateClub, scorersOf, signingPrice, tableOf, turnClubId } from "../../../shared/league/view";
+import { clubById, draftingCoach, matchPreview, ownedCoaches, ownedPlayers, rateClub, scorersOf, signingPrice, tableOf, turnClubId } from "../../../shared/league/view";
 import { searchPeople } from "../../../shared/search";
 import { Pitch } from "../Pitch";
 import { leagueTokenFromLocation, leagueUrl } from "../links";
@@ -513,7 +513,7 @@ function Hub({
       </div>
       {pane === "clube" ? <ClubPane dump={dump} mine={mine} busy={busy} open={marketLive} go={go} /> : null}
       {pane === "mercado" ? <MarketPane dump={dump} mine={mine} busy={busy} open={marketLive} go={go} /> : null}
-      {pane === "tabela" ? <TablePane dump={dump} commissioner={commissioner} busy={busy} open={open} go={go} /> : null}
+      {pane === "tabela" ? <TablePane dump={dump} mine={mine} commissioner={commissioner} busy={busy} open={open} go={go} /> : null}
       {pane === "copas" ? <CopasPane dump={dump} /> : null}
       {pane === "gestao" ? <GestaoPane dump={dump} mine={mine} busy={busy} go={go} /> : null}
       {pane === "historico" ? <HistoryPane dump={dump} commissioner={commissioner} busy={busy} go={go} backup={backup} claim={claim} /> : null}
@@ -574,6 +574,15 @@ function ClubPane({
       {selectedPlayer && mine.contracts?.[selectedPlayer] ? (
         <ContractLine club={mine} playerId={selectedPlayer} busy={busy} go={go} />
       ) : null}
+      <RolesBar mine={mine} busy={busy} go={go} />
+      {rosterIds(mine)
+        .filter((id) => mine.contracts?.[id]?.loanFrom && mine.contracts?.[id]?.buyOption)
+        .map((id) => (
+          <button key={id} className="btn gold" disabled={busy} onClick={() => void go({ op: "exercise", playerId: id })}>
+            Exercer opção de {playerName(id)} · {mine.contracts?.[id]?.buyOption}
+          </button>
+        ))}
+      <Cobranca busy={busy} taker={mine.penaltyTaker || mine.slots.find(Boolean) || rosterIds(mine)[0] || ""} go={go} />
       {open && selectedPlayer ? (
         <button className="btn ghost" disabled={busy} onClick={() => void go({ op: "sell", playerId: selectedPlayer })}>
           Vender ao mercado por {sellPrice(playerValue(legendById.get(selectedPlayer)!))}
@@ -606,6 +615,7 @@ function MarketPane({
   const [bonus, setBonus] = useState(0);
   const [sellOn, setSellOn] = useState(0);
   const [loan, setLoan] = useState(false);
+  const [buyOption, setBuyOption] = useState(0);
   const [give, setGive] = useState<string[]>([]);
   const owned = useMemo(() => ownedPlayers(dump), [dump]);
   const free = useMemo(() => {
@@ -743,6 +753,12 @@ function MarketPane({
           <button type="button" className={loan ? "chip on" : "chip"} onClick={() => setLoan((value) => !value)}>
             {loan ? "Empréstimo" : "Contrato definitivo"}
           </button>
+          {loan ? (
+            <label className="field">
+              <span>Opção de compra</span>
+              <input type="number" min={0} value={buyOption} onChange={(event) => setBuyOption(Number(event.target.value))} />
+            </label>
+          ) : null}
           <p className="fine">Entregar na troca</p>
           <div className="chips">
             {mine.reserves.map((id) => (
@@ -772,6 +788,7 @@ function MarketPane({
                 bonus,
                 sellOn,
                 loan,
+                buyOption: loan ? buyOption : undefined,
               })
             }
           >
@@ -785,12 +802,14 @@ function MarketPane({
 
 function TablePane({
   dump,
+  mine,
   commissioner,
   busy,
   open,
   go,
 }: {
   dump: NonNullable<ReturnType<typeof useLeague>["dump"]>;
+  mine: Club;
   commissioner: boolean;
   busy: boolean;
   open: boolean;
@@ -798,8 +817,21 @@ function TablePane({
 }) {
   const table = tableOf(dump);
   const scorers = scorersOf(dump).slice(0, 8);
+  const preview = matchPreview(dump, mine.id);
   return (
     <section className="card">
+      {preview && open ? (
+        <div className="preview">
+          <p className="eyebrow">Pré-jogo</p>
+          <h2>
+            {preview.home ? "Em casa" : "Fora"} contra {preview.opponent}
+          </h2>
+          <p className="fine">
+            Seu time {preview.mine.toFixed(1)} · eles {preview.team.toFixed(1)}. Ponto fraco: {preview.weak.replace(/\.\s*$/, "")}. Forma recente: {preview.form}.
+          </p>
+        </div>
+      ) : null}
+      <LiveMatch dump={dump} mine={mine} />
       <h2>Tabela</h2>
       <table>
         <thead>
@@ -1023,6 +1055,25 @@ function GestaoPane({
           </div>
         );
       })}
+      <h2>Comissão técnica</h2>
+      <div className="chips">
+        {(
+          [
+            ["assistant", "Auxiliar", 18],
+            ["fitness", "Preparador", 14],
+            ["gk", "Goleiros", 12],
+          ] as const
+        ).map(([role, label, cost]) => (
+          <button
+            key={role}
+            className={mine.staff?.[role] ? "chip on" : "chip"}
+            disabled={busy || Boolean(mine.staff?.[role])}
+            onClick={() => void go({ op: "staff", role: role satisfies StaffRole })}
+          >
+            {mine.staff?.[role] ? `${label} no clube` : `Contratar ${label.toLowerCase()} · ${cost}`}
+          </button>
+        ))}
+      </div>
       <h2>Treino</h2>
       <div className="chips">
         {(["fisico", "tatico", "descanso"] as const satisfies readonly TrainingFocus[]).map((item) => (
@@ -1370,6 +1421,133 @@ function CopasPane({ dump }: { dump: NonNullable<ReturnType<typeof useLeague>["d
         </p>
       )}
     </section>
+  );
+}
+
+function RolesBar({
+  mine,
+  busy,
+  go,
+}: {
+  mine: Club;
+  busy: boolean;
+  go: (op: LeagueOp) => Promise<void>;
+}) {
+  const names = rosterIds(mine);
+  const [captain, setCaptain] = useState(mine.captain || names[0] || "");
+  const [penalty, setPenalty] = useState(mine.penaltyTaker || names[0] || "");
+  const [freekick, setFreekick] = useState(mine.freeKickTaker || names[0] || "");
+  if (!names.length) return null;
+  return (
+    <div className="roles">
+      <h3>Banco de cobranças</h3>
+      <label className="field">
+        <span>Capitão</span>
+        <select value={captain} onChange={(event) => setCaptain(event.target.value)}>
+          {names.map((id) => (
+            <option key={id} value={id}>
+              {playerName(id)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Pênalti</span>
+        <select value={penalty} onChange={(event) => setPenalty(event.target.value)}>
+          {names.map((id) => (
+            <option key={id} value={id}>
+              {playerName(id)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Falta</span>
+        <select value={freekick} onChange={(event) => setFreekick(event.target.value)}>
+          {names.map((id) => (
+            <option key={id} value={id}>
+              {playerName(id)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button className="btn ghost" disabled={busy} onClick={() => void go({ op: "roles", captain, penalty, freekick })}>
+        Confirmar o banco
+      </button>
+    </div>
+  );
+}
+
+function Cobranca({
+  busy,
+  taker,
+  go,
+}: {
+  busy: boolean;
+  taker: string;
+  go: (op: LeagueOp) => Promise<void>;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [aim, setAim] = useState<{ x: number; y: number } | null>(null);
+  const [result, setResult] = useState("");
+  function release(event: PointerEvent<HTMLDivElement>) {
+    if (busy) return;
+    const rect = box.current?.getBoundingClientRect();
+    if (!rect) return;
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    setAim({ x, y });
+    const inGoal = x > 0.18 && x < 0.82 && y > 0.12 && y < 0.62;
+    const saved = inGoal && x > 0.4 && x < 0.6 && y > 0.28 && y < 0.55;
+    const scored = inGoal && !saved;
+    setResult(scored ? "Gol" : inGoal ? "Defesa do goleiro" : "Para fora");
+    void go({ op: "drill", scored });
+  }
+  return (
+    <div>
+      <h3>Cobrança</h3>
+      <p className="fine">Solte a bola dentro do gol, longe do goleiro. {taker ? `${playerName(taker)} cobra.` : ""} Uma cobrança por rodada.</p>
+      <div className="strike" ref={box} onPointerUp={release}>
+        <span className="keeper" />
+        <span className="ball" style={aim ? { left: `${aim.x * 100}%`, top: `${aim.y * 100}%` } : undefined} />
+      </div>
+      {result ? <p className="countdown-line">{result}</p> : null}
+    </div>
+  );
+}
+
+function LiveMatch({ dump, mine }: { dump: NonNullable<ReturnType<typeof useLeague>["dump"]>; mine: Club }) {
+  const fixture = dump.fixtures.find(
+    (item) => item.round === dump.playedRounds && item.homeGoals !== null && (item.homeId === mine.id || item.awayId === mine.id),
+  );
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    setStep(0);
+  }, [dump.playedRounds, fixture?.homeGoals, fixture?.awayGoals]);
+  useEffect(() => {
+    if (!fixture) return;
+    const id = window.setInterval(() => setStep((current) => current + 1), 800);
+    return () => window.clearInterval(id);
+  }, [fixture, dump.playedRounds]);
+  if (!fixture) return null;
+  const homeName = clubById(dump, fixture.homeId)?.short ?? "Casa";
+  const awayName = clubById(dump, fixture.awayId)?.short ?? "Fora";
+  const timeline = ["Bola rolando.", ...fixture.scorers.map((scorer) => `Gol de ${playerName(scorer.playerId)}.`), "Apito final."];
+  const shown = timeline.slice(0, Math.min(timeline.length, step + 1));
+  const homeGoals = fixture.homeGoals;
+  const awayGoals = fixture.awayGoals;
+  return (
+    <div className="live">
+      <p className="eyebrow">Jogo ao vivo</p>
+      <p className="live-score">
+        {homeName} {homeGoals} a {awayGoals} {awayName}
+      </p>
+      <ul className="fine-list">
+        {shown.map((line, index) => (
+          <li key={`${line}-${index}`}>{line}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

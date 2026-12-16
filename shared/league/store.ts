@@ -18,7 +18,7 @@ import {
   positionPrize,
   squadCap,
 } from "./config";
-import { ageSquads, hydrate, playerVeto, promoteYouth, renew, returnLoans, reviewBoard, scout, sealDeal, settleMatchday, takeJob, upgrade } from "./career";
+import { ageSquads, exerciseOption, hireStaff, hydrate, playerVeto, promoteYouth, registerDrill, renew, returnLoans, reviewBoard, scout, sealDeal, setRoles, settleMatchday, takeJob, upgrade } from "./career";
 import { ensureCompetitions, stepCompetitions } from "./cups";
 import { closeTransferWindow, listAuction, openTransferWindow, placeBid, syncClock } from "./window";
 import { lineCpu, resolveCpuProposal } from "./cpu";
@@ -193,6 +193,14 @@ export class LeagueStore {
       case "tactic":
         this.mine(dump, playerId).tactic = op.mentality;
         return;
+      case "roles":
+        return setRoles(this.mine(dump, playerId), op.captain, op.penalty, op.freekick);
+      case "staff":
+        return hireStaff(dump, this.mine(dump, playerId), op.role);
+      case "drill":
+        return registerDrill(dump, this.mine(dump, playerId), op.scored);
+      case "exercise":
+        return exerciseOption(dump, this.mine(dump, playerId), op.playerId);
       case "train":
         this.mine(dump, playerId).focus = op.focus;
         return;
@@ -367,6 +375,7 @@ export class LeagueStore {
       bonus: op.bonus,
       sellOn: op.sellOn,
       loan: op.loan,
+      buyOption: op.loan && op.buyOption ? Math.max(0, Math.round(op.buyOption)) : undefined,
       talks: 1,
     };
     dump.proposals.push(proposal);

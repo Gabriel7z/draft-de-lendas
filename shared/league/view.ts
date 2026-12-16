@@ -203,3 +203,47 @@ export function coachCost(club: Club): number {
   const coach = club.coachId ? coachById.get(club.coachId) : undefined;
   return coach ? coachValue(coach) : 0;
 }
+
+export interface MatchPreview {
+  opponent: string;
+  home: boolean;
+  team: number;
+  mine: number;
+  weak: string;
+  form: string;
+}
+
+/** O que o adversário mostrou até aqui: nota, ponto fraco e os últimos resultados. */
+export function matchPreview(dump: LeagueDump, clubId: string): MatchPreview | null {
+  const next = dump.fixtures.find((fixture) => fixture.homeGoals === null && (fixture.homeId === clubId || fixture.awayId === clubId));
+  const me = clubById(dump, clubId);
+  if (!next || !me) return null;
+  const foe = clubById(dump, next.homeId === clubId ? next.awayId : next.homeId);
+  if (!foe) return null;
+  const rating = rateClub(foe);
+  const lines = [
+    ["defesa", rating.def],
+    ["meio", rating.mid],
+    ["ataque", rating.att],
+    ["gol", rating.gk],
+  ] as const;
+  const weak = [...lines].sort((a, b) => a[1] - b[1])[0][0];
+  const recent = dump.fixtures
+    .filter((fixture) => fixture.homeGoals !== null && (fixture.homeId === foe.id || fixture.awayId === foe.id))
+    .slice(-5)
+    .map((fixture) => {
+      const home = fixture.homeId === foe.id;
+      const gf = home ? fixture.homeGoals ?? 0 : fixture.awayGoals ?? 0;
+      const ga = home ? fixture.awayGoals ?? 0 : fixture.homeGoals ?? 0;
+      return gf > ga ? "V" : gf === ga ? "E" : "D";
+    })
+    .join(" ");
+  return {
+    opponent: foe.name,
+    home: next.homeId === clubId,
+    team: rating.team,
+    mine: rateClub(me).team,
+    weak: rating.weaknesses[0] ?? weak,
+    form: recent || "sem jogos",
+  };
+}

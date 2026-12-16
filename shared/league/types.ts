@@ -52,9 +52,22 @@ export interface Club {
   focus?: TrainingFocus;
   /** Convidado de copa. Não entra na tabela da liga. */
   guest?: boolean;
+  captain?: string;
+  penaltyTaker?: string;
+  freeKickTaker?: string;
+  staff?: Staff;
+  /** Rodada em que o treino de cobrança já foi feito. */
+  drillRound?: number;
 }
 
 export type Mentality = "defesa" | "equilibrado" | "ataque";
+export type StaffRole = "assistant" | "fitness" | "gk";
+
+export interface Staff {
+  assistant?: boolean;
+  fitness?: boolean;
+  gk?: boolean;
+}
 export type TrainingFocus = "fisico" | "tatico" | "descanso";
 export type FacilityPart = "stadium" | "training" | "youth" | "medical";
 
@@ -71,6 +84,8 @@ export interface Contract {
   age: number;
   loanFrom?: string;
   sellOnClub?: string;
+  /** Preço para ficar com o emprestado em definitivo. */
+  buyOption?: number;
 }
 
 export interface Facilities {
@@ -192,6 +207,8 @@ export interface Proposal {
   bonus?: number;
   sellOn?: number;
   loan?: boolean;
+  /** Valor para comprar o emprestado no fim da temporada. */
+  buyOption?: number;
   talks?: number;
   note?: string;
 }
@@ -273,7 +290,11 @@ export type LeagueOp =
   | { op: "bench"; slot: number; reserveId: string }
   | { op: "buy"; playerId: string }
   | { op: "sell"; playerId: string }
-  | { op: "propose"; toId: string; cash: number; playersOut: string[]; playersIn: string[]; wage?: number; years?: number; bonus?: number; sellOn?: number; loan?: boolean }
+  | { op: "propose"; toId: string; cash: number; playersOut: string[]; playersIn: string[]; wage?: number; years?: number; bonus?: number; sellOn?: number; loan?: boolean; buyOption?: number }
+  | { op: "roles"; captain: string; penalty: string; freekick: string }
+  | { op: "staff"; role: StaffRole }
+  | { op: "drill"; scored: boolean }
+  | { op: "exercise"; playerId: string }
   | { op: "answer"; proposalId: string; decision: "accept" | "reject" | "counter"; cash?: number; wage?: number; years?: number; bonus?: number; sellOn?: number }
   | { op: "renew"; playerId: string; wage: number; years: number }
   | { op: "upgrade"; part: FacilityPart }

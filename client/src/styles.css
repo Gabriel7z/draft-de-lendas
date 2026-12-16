@@ -493,6 +493,51 @@ tbody tr:nth-child(-n + 4) td:first-child { color: var(--gold); font-weight: 800
   border: 1px solid var(--line);
 }
 .tie { margin: 8px 0; line-height: 1.4; }
+.preview { margin-bottom: 12px; }
+.live { margin: 0 0 14px; padding: 12px 14px; border-radius: 16px; background: rgba(0, 0, 0, 0.28); border-left: 3px solid var(--gold); }
+.live-score { margin: 4px 0 8px; font-family: "Anton", Impact, sans-serif; font-size: 1.45rem; letter-spacing: 0.03em; }
+.roles select,
+.field select {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #0c1c14;
+  color: inherit;
+  padding: 0 10px;
+}
+.strike {
+  position: relative;
+  height: 230px;
+  margin-top: 8px;
+  border-radius: 18px 18px 8px 8px;
+  background: linear-gradient(#d5e4c8, #7fbf72 42%, #2f7d32);
+  border: 8px solid #f4f7f2;
+  border-bottom: 0;
+  touch-action: none;
+  overflow: hidden;
+}
+.strike .keeper {
+  position: absolute;
+  left: 42%;
+  top: 34%;
+  width: 16%;
+  height: 30%;
+  border-radius: 42% 42% 18% 18%;
+  background: #f2d024;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.25);
+}
+.strike .ball {
+  position: absolute;
+  left: 50%;
+  top: 88%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff, #dedede 58%, #8d8d8d);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.35);
+}
 @keyframes rise {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
